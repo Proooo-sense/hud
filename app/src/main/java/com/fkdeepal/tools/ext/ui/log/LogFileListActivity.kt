@@ -61,7 +61,32 @@ class LogFileListActivity : BaseActivity<ActivityLogFileListBinding>() {
         getData()
         mViewBinding.apply {
             rvContent.adapter = mAdapter
+            tvLogPath.text = "日志目录: ${mCacheFileDir.absolutePath}"
+            setOnClickListener(btnExport)
         }
+    }
+
+    /** 把缓存目录里的日志复制到外部存储（可用数据线从车机拷出来） */
+    private fun exportLogs() {
+        val files = mCacheFileDir.listFiles()?.filter { it.isFile }.orEmpty()
+        if (files.isEmpty()) {
+            showToast("还没有日志文件")
+            return
+        }
+        val destDir = File(getExternalFilesDir(null), "log")
+        if (!destDir.exists()) destDir.mkdirs()
+        var ok = 0
+        files.forEach { f ->
+            runCatching {
+                f.copyTo(File(destDir, f.name), overwrite = true)
+                ok++
+            }
+        }
+        showToast("已导出 $ok 个文件到: ${destDir.absolutePath}")
+    }
+
+    private fun showToast(msg: String) {
+        android.widget.Toast.makeText(mActivity, msg, android.widget.Toast.LENGTH_LONG).show()
     }
 
     fun getData() {
@@ -83,5 +108,8 @@ class LogFileListActivity : BaseActivity<ActivityLogFileListBinding>() {
     }
 
     override fun onViewClick(v: View) {
+        when (v) {
+            mViewBinding.btnExport -> exportLogs()
+        }
     }
 }

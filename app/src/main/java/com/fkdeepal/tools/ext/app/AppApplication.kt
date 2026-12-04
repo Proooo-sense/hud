@@ -45,10 +45,14 @@ class AppApplication : Application(){
 
         AppUtils.setContext(applicationContext)
         
-        // 初始化日志
-        if (AppUtils.isDebug){
-            Timber.plant(FileLoggingTree(FileUtils.getLogCacheFile(AppUtils.appContext)))
-            Timber.d("文件日志系统已启用 - 全局异常捕获已设置")
+        // 初始化日志：debug、release 都写文件，方便上车后取证
+        runCatching {
+            val logFile = FileUtils.getLogCacheFile(AppUtils.appContext)
+            Timber.plant(FileLoggingTree(logFile))
+            Timber.i("文件日志已启用: ${logFile.absolutePath}")
+        }.onFailure { Timber.e(it, "文件日志初始化失败") }
+
+        if (AppUtils.isDebug) {
             
             // 调试：检查SVG文件加载情况
             runCatching {
