@@ -1,62 +1,103 @@
 name: Build APK
-on: [push]
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
-        
-    - name: Download Gradle Wrapper Jar
-      run: |
-        if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-          echo "下载gradle-wrapper.jar..."
-          mkdir -p gradle/wrapper
-          wget -O gradle/wrapper/gradle-wrapper.jar https://github.com/gradle/gradle/raw/v8.13/gradle/wrapper/gradle-wrapper.jar
-        fi
-        
-    - name: Make gradlew executable
-      run: chmod +x gradlew
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Clean project and cache
-      run: |
-        ./gradlew clean
-        rm -rf ~/.gradle/caches/
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
-    - name: Build APK with retry
-      run: |
-        for i in {1..3}; do
-          echo "构建尝试第 $i 次..."
-          if ./gradlew assembleDebug --stacktrace --no-daemon --refresh-dependencies; then
-            echo "构建成功！第 $i 次尝试完成"
-            break
+      # 关键修复：
+      # 仓库里的 gradle-wrapper.properties 指向腾讯云镜像（国内下载快），
+      # 但 GitHub 的 runner 在美国，访问腾讯镜像会直接超时，
+      # 导致构建在 7 秒内就失败，报错指向 mirrors.cloud.tencent.com。
+      # 这里仅在 CI 里临时切回 Gradle 官方源，并加大网络超时。
+      # 注意：sed 的替换串是单引号包裹，写成 https\\: 会被 sed 当成 `https\:`，
+      # 而 Gradle wrapper 要求 properties 里转义成 `https\\:`，两者正好一致。
+      - name: Point wrapper at official Gradle for CI
+        run: |
+          echo "=== 原始配置 ==="
+          cat gradle/wrapper/gradle-wrapper.properties
+          sed -i -E '/^[^#]*distributionUrl=/s#.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-bin.zip#' gradle/wrapper/gradle-wrapper.properties
+          sed -i -E '/^networkTimeout=/s#.*#networkTimeout=120000#' gradle/wrapper/gradle-wrapper.properties
+          echo "=== 修改后配置 ==="
+          cat gradle/wrapper/gradle-wrapper.properties
+          if grep -q '^[^#]*distributionUrl=.*services.gradle.org' gradle/wrapper/gradle-wrapper.properties; then
+            echo "OK: 已切换到官方源"
           else
-            echo "第 $i 次构建失败，10秒后重试..."
-            if [ $i -eq 3 ]; then
-              echo "所有重试都失败了"
-              exit 1
-            fi
-            sleep 10
+            echo "ERROR: 切换失败"
+            exit 1
           fi
-        done
-        
-    - name: Find and list APK files
-      run: |
-        echo "=== 查找所有APK文件 ==="
-        find . -name "*.apk" -type f
-        echo "=== 检查构建输出目录 ==="
-        find app/build -name "*.apk" -type f
-        
-    - name: Upload APK
-      uses: actions/upload-artifact@v4
-      with:
-        name: android-app
-        path: |
-          app/build/outputs/apk/**/*.apk
-          app/build/**/*.apk
-        retention-days: 7
+
+      - name: Ensure gradle wrapper jar exists
+        run: |
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "wrapper jar 缺失，下载官方版本..."
+            mkdir -p gradle/wrapper
+            curl -fsSL --retry 3 -o gradle/wrapper/gradle-wrapper.jar \
+              https://raw.githubusercontent.com/gradle/gradle/v8.13.0/gradle/wrapper/gradle-wrapper.jar
+          fi
+          ls -l gradle/wrapper/
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK platform + build-tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Show environment
+        run: |
+          java -version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls "$ANDROID_HOME/platforms" || true
+          ls "$ANDROID_HOME/build-tools" || true
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Locate APK
+        run: |
+          echo "=== 所有 APK ==="
+          find . -name "*.apk" -type f -not -path "*/intermediates/*" || true
+          echo "=== 输出目录 ==="
+          ls -lR app/build/outputs/apk 2>/dev/null || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeepalHud-debug-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            **/build/reports/**
+            **/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
