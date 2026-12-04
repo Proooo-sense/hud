@@ -88,17 +88,20 @@ object SvgLoader {
     }
     
     /**
-     * 这批箭头图形在 40 宽的画布里，正常图标的图形中心都落在 x≈27.7。
-     * 掉头这一组（ic_land_43 / 44 / 47 / 48）的路径整体画在左边（中心 x≈11~13），
-     * 右半边留了一大片空白，所以它和后面那支箭头之间的空隙看着特别大。
+     * 直行箭头（也是绝大多数图标）的图形中心都落在 x≈27.7，所以以它作为统一基准：
+     * 只有图形中心与这个基准差得明显的图标才横向平移，让"每个格子里的箭头视觉中心"一致，
+     * 间距才会像两支直行箭头那样均匀。
      */
     private const val NORMAL_CONTENT_CX = 27.7f
 
-    /** 只修这几支掉头图标，其余全部原样渲染（不碰） */
-    private val UTURN_ICONS = setOf("43", "44", "47", "48")
+    /** 与基准相差超过这个量（viewBox 单位）才修正，差得少的（<5）保持原样，避免无谓改动 */
+    private const val CX_TOLERANCE = 5f
+
+    /** 未识别编号时用的兜底大图标，不参与修正 */
+    private const val FALLBACK_ICON = "89"
 
     /**
-     * 只对掉头图标做横向位置修正，让它的图形中心与其它箭头对齐。
+     * 横向对齐到直行箭头的图形中心。
      *
      * 重要：**只动横向，绝不动纵向**。这批箭头本来就画在 40x55 画布的下半部
      * （内容 y 约 28~45），纵向移动会让所有箭头整体上移，正是之前被"修坏"的原因。
@@ -106,18 +109,20 @@ object SvgLoader {
      * 判定依据是 [LandIconBounds] 里预先算好的真实内容边界（viewBox 单位）。
      */
     private fun centerContent(picture: Picture, iconNumber: String): Picture {
-        if (iconNumber !in UTURN_ICONS) return picture
+        if (iconNumber == FALLBACK_ICON) return picture
         val bounds = LandIconBounds.get(iconNumber) ?: return picture
         val boxW = picture.width.toFloat()
         if (boxW <= 0f) return picture
 
         val contentCX = (bounds[0] + bounds[2]) / 2f
         val dx = NORMAL_CONTENT_CX - contentCX
-        // 夹紧，保证平移后内容仍完整落在画布里
+        if (abs(dx) < CX_TOLERANCE) return picture
+
+        // 夹紧，保证平移后内容仍完整落在画布里，不会因为修正反而被裁
         val safeDx = dx.coerceIn(-bounds[0], boxW - bounds[2])
         if (abs(safeDx) < 0.5f) return picture
 
-        Timber.tag(TAG).i("图标 $iconNumber 为掉头图标，横向修正 $safeDx")
+        Timber.tag(TAG).i("图标 $iconNumber 图形中心($contentCX)偏离直行基准，横向修正 $safeDx")
 
         return try {
             val centered = Picture()
