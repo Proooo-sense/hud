@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.widget.SeekBar
 import androidx.appcompat.app.AppCompatActivity
+import com.fkdeepal.tools.ext.AmapFloatManager
 import com.fkdeepal.tools.ext.databinding.ActivityLandColorSettingBinding
 import com.fkdeepal.tools.ext.utils.ColorPreferenceManager
 import timber.log.Timber
@@ -117,12 +118,15 @@ class LandColorSettingActivity : AppCompatActivity() {
             Timber.tag(TAG).i("点击保存按钮 - 主颜色: ${String.format("#%06X", 0xFFFFFF and currentPrimaryColor)}, 次颜色: ${String.format("#%06X", 0xFFFFFF and currentSecondaryColor)}")
             colorManager.setLandPrimaryColor(currentPrimaryColor)
             colorManager.setLandSecondaryColor(currentSecondaryColor)
+            // 通知悬浮窗清空旧颜色缓存并重新绑定图标，新颜色立即生效
+            runCatching { AmapFloatManager.refreshIconColors() }
             finish()
         }
         
         binding.btnReset.setOnClickListener {
             Timber.tag(TAG).i("点击重置按钮")
             colorManager.resetToDefault()
+            runCatching { AmapFloatManager.refreshIconColors() }
             initColors()
             setupSeekBars()
         }

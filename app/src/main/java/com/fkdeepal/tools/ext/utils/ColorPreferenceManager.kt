@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
 import androidx.core.content.edit
+import com.fkdeepal.tools.ext.utils.SvgLoader
 import timber.log.Timber
 
 class ColorPreferenceManager private constructor(context: Context) {
@@ -67,7 +68,7 @@ class ColorPreferenceManager private constructor(context: Context) {
     
     private fun notifyColorChange() {
         Timber.tag(TAG).d("颜色变更通知发送")
-        // 这里可以发送事件通知界面更新，如果需要实时更新的话
-        // LiveEventBus.get("land_colors_changed").post(true)
+        // 清掉按旧颜色渲染的 SVG 缓存，让车道图标下次加载时用新颜色重新解析
+        runCatching { SvgLoader.refreshAfterColorChange() }
     }
 }

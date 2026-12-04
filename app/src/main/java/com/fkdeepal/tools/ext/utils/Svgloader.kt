@@ -331,6 +331,16 @@ object SvgLoader {
         cache.clear()
         Timber.tag(TAG).d("清理 SVG 缓存, 清理了 $cacheSize 个缓存项")
     }
+
+    /**
+     * 改颜色后调用：清掉按旧颜色渲染的缓存并刷新车道图标。
+     * 缓存里存的是渲染好的 PictureDrawable，颜色变了必须重新解析，
+     * 否则列表刷新拿到的仍是旧颜色。
+     */
+    fun refreshAfterColorChange() {
+        clearCache()
+        Timber.tag(TAG).d("颜色变更，已清空 SVG 缓存等待重新加载")
+    }
     
     /**
      * 获取缓存统计信息

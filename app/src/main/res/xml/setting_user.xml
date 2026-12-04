@@ -29,7 +29,7 @@
         <Preference
             android:key="key_land_icon_spacing_pref"
             android:title="车道图标间距"
-            android:summary="调整车道箭头之间的间隔（-30 到 30px，负值重叠）" />
+            android:summary="调整车道箭头之间的间隔（-60 到 60px，负值重叠）" />
     </PreferenceCategory>
     <PreferenceCategory android:title="其他" >
         <!--单选-->

@@ -30,6 +30,7 @@ import com.fkdeepal.tools.ext.ui.setting.SettingActivity
 import com.fkdeepal.tools.ext.utils.AppUtils
 import com.fkdeepal.tools.ext.utils.HudLayoutConfig
 import com.fkdeepal.tools.ext.utils.PreferenceUtils
+import com.fkdeepal.tools.ext.utils.SvgLoader
 import com.jeremyliao.liveeventbus.LiveEventBus
 import timber.log.Timber
 import java.text.DecimalFormat
@@ -76,6 +77,12 @@ object AmapFloatManager {
         )
         rv.addItemDecoration(mSpacingItemDecoration!!)
         rv.invalidateItemDecorations()
+        runCatching { mAmapDriveWayInfoAdapter?.notifyDataSetChanged() }
+    }
+
+    /** 车道图标颜色改了之后调用：清 SVG 缓存并重新绑定所有图标，新颜色立即生效 */
+    fun refreshIconColors() {
+        SvgLoader.clearCache()
         runCatching { mAmapDriveWayInfoAdapter?.notifyDataSetChanged() }
     }
 

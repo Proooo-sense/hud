@@ -266,29 +266,30 @@ class SettingActivity: AppCompatActivity() {
                 .show()
         }
 
-        /** 车道图标间距对话框（-30 到 30，负值重叠） */
+        /** 车道图标间距对话框（-60 到 60，负值重叠） */
         private fun showIconSpacingDialog() {
             val currentSpacing = PreferenceUtils.getLandIconSpacing(requireContext())
             val dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_icon_spacing, null)
             val seekBar = dialogView.findViewById<SeekBar>(R.id.seekBar_icon_spacing)
             val textValue = dialogView.findViewById<TextView>(R.id.text_spacing_value)
 
-            seekBar.max = 60
-            seekBar.progress = currentSpacing + 30
+            // SeekBar 进度 0~120，中间 60 对应间距 0；实际间距 = progress - 60
+            seekBar.max = 120
+            seekBar.progress = (currentSpacing + 60).coerceIn(0, 120)
             textValue.text = "${currentSpacing}px"
 
             seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    textValue.text = "${progress - 30}px"
+                    textValue.text = "${progress - 60}px"
                 }
 
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
 
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    val newSpacing = (seekBar?.progress ?: 30) - 30
+                    val newSpacing = (seekBar?.progress ?: 60) - 60
                     Timber.tag(TAG).i("图标间距调整完成: ${newSpacing}px")
                     PreferenceUtils.setLandIconSpacing(requireContext(), newSpacing)
-                    findPreference<Preference>("key_land_icon_spacing_pref")?.summary = "当前间距: ${newSpacing}px (-30到30)"
+                    findPreference<Preference>("key_land_icon_spacing_pref")?.summary = "当前间距: ${newSpacing}px (-60到60)"
                     AmapFloatManager.refreshIconSpacing()
                 }
             })
