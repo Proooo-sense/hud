@@ -28,26 +28,28 @@
         <item name="windowNoTitle">true</item>
     </style>
 
-    <!-- 设置页：Preference 的标题/摘要颜色显式指定，避免深浅色模式下看不见 -->
-    <style name="Theme.App.Settings" parent="Theme.MaterialComponents.NoActionBar">
-        <item name="colorPrimary">@color/accent</item>
-        <item name="colorPrimaryVariant">@color/accent_pressed</item>
-        <item name="colorOnPrimary">@color/white</item>
-        <item name="colorSecondary">@color/accent</item>
-        <item name="colorOnSecondary">@color/white</item>
-        <item name="android:windowBackground">@color/bg_page</item>
-        <item name="android:statusBarColor">@color/bg_page</item>
-        <item name="android:navigationBarColor">@color/bg_page</item>
-        <item name="windowActionBar">false</item>
-        <item name="windowNoTitle">false</item>
-        <item name="preferenceTheme">@style/AppPreferenceTheme</item>
+    <!--
+        设置页主题。
+        注意：必须继承 Theme.App（原来 SettingActivity 用的就是它），
+        不要再手写 windowActionBar / windowNoTitle —— 上一版把
+        windowActionBar=false 和 windowNoTitle=false 写在一起互相冲突，
+        导致 DecorView 创建失败：黑屏 + 返回键失效 + 闪退。
+        文字颜色直接在这里覆盖，Preference 会继承这两个颜色。
+    -->
+    <style name="Theme.App.Settings" parent="Theme.App">
+        <item name="android:textColorPrimary">@color/text_title</item>
+        <item name="android:textColorSecondary">@color/text_hint</item>
+        <!-- PreferenceFragmentCompat 必须能取到 preferenceTheme；
+             缺省时部分车机系统主题解析会拿不到列表样式，表现为黑屏/列表空白。 -->
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay.Settings</item>
     </style>
 
-    <!-- 覆盖 Preference 默认文字色 -->
-    <style name="AppPreferenceTheme" parent="@style/PreferenceThemeOverlay">
+    <!-- Preference 列表的局部主题：沿用 Material 默认overlay，文字/背景取 App 配色 -->
+    <style name="PreferenceThemeOverlay.Settings" parent="PreferenceThemeOverlay">
         <item name="android:textColorPrimary">@color/text_title</item>
         <item name="android:textColorSecondary">@color/text_hint</item>
     </style>
+
     <style name="Theme.App.Hud" >
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>

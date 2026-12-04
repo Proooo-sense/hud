@@ -8,8 +8,10 @@ import android.os.Bundle
 import android.view.Display
 import android.view.LayoutInflater
 import android.view.MenuItem
+import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -23,8 +25,6 @@ import com.fkdeepal.tools.ext.BuildConfig
 import com.fkdeepal.tools.ext.R
 import com.fkdeepal.tools.ext.LandColorSettingActivity
 import com.fkdeepal.tools.ext.exts.toast
-import com.fkdeepal.tools.ext.ui.video.HudVideoActivity
-import com.fkdeepal.tools.ext.ui.video.VideoPresentation
 import com.fkdeepal.tools.ext.utils.AppUtils
 import com.fkdeepal.tools.ext.utils.HudDisplayHelper
 import com.fkdeepal.tools.ext.utils.PreferenceUtils
@@ -46,10 +46,32 @@ class SettingActivity: AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Timber.tag(TAG).d("SettingActivity创建")
-        supportFragmentManager.beginTransaction()
-            .replace(android.R.id.content, SettingFragment())
-            .commit()
+
+        // 兜底根容器：PreferenceFragmentCompat 只填充 android.R.id.content，
+        // 若 Fragment 初始化失败/主题解析异常，至少不会是一块纯黑屏、无法返回。
+        val root = FrameLayout(this).apply {
+            id = android.R.id.content
+            setBackgroundColor(getColor(R.color.bg_page))
+        }
+        setContentView(root)
+
+        // Fragment 事务包一层保护：任何异常都不让 Activity 直接闪退。
+        runCatching {
+            supportFragmentManager.beginTransaction()
+                .replace(android.R.id.content, SettingFragment())
+                .commitNowAllowingStateLoss()
+        }.onFailure { t ->
+            Timber.e(t, "设置页 Fragment 加载失败")
+            Toast.makeText(this, "设置页加载失败: ${t.message}", Toast.LENGTH_LONG).show()
+            finish()
+        }
+
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+    }
+
+    override fun onBackPressed() {
+        // 返回键兜底：无论 Fragment 状态如何，都能退回主界面，避免卡死黑屏。
+        finish()
     }
     
     override fun onResume() {
@@ -91,8 +113,20 @@ class SettingActivity: AppCompatActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             Timber.tag(TAG).d("创建首选项")
-            setPreferencesFromResource(R.xml.setting_user, rootKey)
-            
+            runCatching {
+                setPreferencesFromResource(R.xml.setting_user, rootKey)
+            }.onFailure { t ->
+                Timber.e(t, "加载设置项 XML 失败")
+                return
+            }
+
+            runCatching { bindPreferences() }.onFailure { t ->
+                Timber.e(t, "初始化设置项点击/摘要失败")
+            }
+        }
+
+        /** 绑定各 Preference 的点击监听与摘要，整体包在保护里，避免单项异常拖垮整页 */
+        private fun bindPreferences() {
             findPreference<ListPreference>("key_setting_hud_display_id")?.let {
                 Timber.tag(TAG).d("初始化HUD显示设置")
                 refreshHudDisplayPreference(it)
