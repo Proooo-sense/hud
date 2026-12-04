@@ -3,16 +3,18 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="29px"
-    android:layout_height="40px">
-    
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:padding="0px">
+
     <!-- 移除 app:srcCompat 属性，避免在XML中直接引用SVG -->
     <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/ivIcon"
-        android:layout_width="29px"
-        android:layout_height="40px"
+        android:layout_width="40px"
+        android:layout_height="55px"
         android:scaleType="centerInside"
         android:adjustViewBounds="true"
+        android:padding="0px"
         tools:src="@drawable/ic_land_66" />
 
     <TextView

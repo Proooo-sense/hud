@@ -107,5 +107,13 @@
             android:label="设置"
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustUnspecified|stateHidden|adjustPan|stateAlwaysHidden" />
+
+        <activity
+            android:name=".ui.hud.HudLayoutEditorActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:label="投屏区域"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustUnspecified|stateHidden|adjustPan|stateAlwaysHidden" />
     </application>
 </manifest>

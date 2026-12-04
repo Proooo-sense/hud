@@ -10,6 +10,7 @@ import com.fkdeepal.tools.ext.adapter.base.BaseAdapter
 import com.fkdeepal.tools.ext.bean.AmapDriveWayInfoBean
 import com.fkdeepal.tools.ext.databinding.ItemHubDriveWayBinding
 import com.fkdeepal.tools.ext.utils.AppUtils
+import com.fkdeepal.tools.ext.utils.PreferenceUtils
 import com.fkdeepal.tools.ext.utils.SvgLoader
 import timber.log.Timber
 import java.io.PrintWriter
@@ -57,6 +58,7 @@ class HudAmapDriveWayAdapter(mData: ArrayList<AmapDriveWayInfoBean>) : BaseAdapt
                 viewBinding.root.post {
                     runCatching {
                         viewBinding.ivIcon.setImageDrawable(drawable)
+                        applyIconSize(viewBinding)
                         Timber.tag(TAG).d("成功加载车道图标: $resourceName")
                         logMemoryStatus("车道图标加载完成: $resourceName")
                     }.onFailure { e ->
@@ -105,6 +107,7 @@ class HudAmapDriveWayAdapter(mData: ArrayList<AmapDriveWayInfoBean>) : BaseAdapt
                     val drawable = SvgLoader.loadLandIcon(mContext, "89")
                     if (drawable != null) {
                         viewBinding.ivIcon.setImageDrawable(drawable)
+                        applyIconSize(viewBinding)
                         Timber.tag(TAG).d("使用默认 SVG 图标 - 位置: $position")
                     } else {
                         viewBinding.ivIcon.setImageDrawable(null)
@@ -141,6 +144,30 @@ class HudAmapDriveWayAdapter(mData: ArrayList<AmapDriveWayInfoBean>) : BaseAdapt
         }
     }
     
+    /** 按设置里的尺寸（高度 30-150px，宽度按 40:55）套到图标上 */
+    private fun applyIconSize(viewBinding: ItemHubDriveWayBinding) {
+        runCatching {
+            val height = PreferenceUtils.getLandIconSize(mContext)
+            val width = PreferenceUtils.getLandIconWidth(mContext)
+            val lp = viewBinding.ivIcon.layoutParams
+            lp.width = width
+            lp.height = height
+            viewBinding.ivIcon.layoutParams = lp
+            Timber.tag(TAG).d("图标尺寸设置为 ${width}x${height}px")
+        }.onFailure { Timber.tag(TAG).e(it, "设置图标尺寸失败") }
+    }
+
+    /** 尺寸设置变更后调用 */
+    fun refreshIconSizes() {
+        Timber.tag(TAG).d("刷新所有图标尺寸")
+        notifyDataSetChanged()
+    }
+
+    fun refreshIconSpacing() {
+        Timber.tag(TAG).d("刷新所有图标间距")
+        notifyDataSetChanged()
+    }
+
     private fun logMemoryStatus(operation: String) {
         try {
             val runtime = Runtime.getRuntime()

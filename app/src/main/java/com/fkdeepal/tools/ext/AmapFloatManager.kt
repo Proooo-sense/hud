@@ -25,7 +25,11 @@ import com.fkdeepal.tools.ext.event.hud.AmapNaviGuideEndEvent
 import com.fkdeepal.tools.ext.event.hud.AmapNaviGuideEvent
 import com.fkdeepal.tools.ext.event.hud.AmapNaviGuideInfoEvent
 import com.fkdeepal.tools.ext.receiver.AmapNaviGuideReceiver
+import com.fkdeepal.tools.ext.ui.decoration.HorizontalSpaceItemDecoration
+import com.fkdeepal.tools.ext.ui.setting.SettingActivity
 import com.fkdeepal.tools.ext.utils.AppUtils
+import com.fkdeepal.tools.ext.utils.HudLayoutConfig
+import com.fkdeepal.tools.ext.utils.PreferenceUtils
 import com.jeremyliao.liveeventbus.LiveEventBus
 import timber.log.Timber
 import java.text.DecimalFormat
@@ -36,6 +40,75 @@ object AmapFloatManager {
     private var mHudFloatNaviInfoBinding: FloatHudNaviInfoBinding? = null
     private var mWindowManager: WindowManager? = null
     private var mShowing = false
+    private var mSpacingItemDecoration: HorizontalSpaceItemDecoration? = null
+
+    /** 车道行以外的高度（134 - 55），图标尺寸变化时保持这部分不变 */
+    private const val BASE_HEIGHT_WITHOUT_LANES = 79
+
+    /** 车道图标大小改了之后调用：重建列表让新尺寸生效 */
+    fun refreshIconSize() {
+        val adapter = mAmapDriveWayInfoAdapter ?: return
+        val binding = mHudFloatNaviInfoBinding ?: return
+        val iconSize = PreferenceUtils.getLandIconSize(AppUtils.appContext)
+        // 车道区高度跟着图标尺寸走，否则大图标会被裁掉
+        binding.rvDriverWay.post {
+            runCatching {
+                val lp = binding.rvDriverWay.layoutParams
+                lp.height = iconSize
+                binding.rvDriverWay.layoutParams = lp
+                // 悬浮窗整体高度也要跟着变，否则超出部分被裁
+                val rootLp = binding.root.layoutParams as? WindowManager.LayoutParams
+                if (rootLp != null) {
+                    rootLp.height = BASE_HEIGHT_WITHOUT_LANES + iconSize
+                    mWindowManager?.updateViewLayout(binding.root, rootLp)
+                }
+                adapter.notifyDataSetChanged()
+            }.onFailure { Timber.e(it, "refreshIconSize 失败") }
+        }
+    }
+
+    /** 车道图标间距改了之后调用：换掉 ItemDecoration */
+    fun refreshIconSpacing() {
+        val rv = mHudFloatNaviInfoBinding?.rvDriverWay ?: return
+        mSpacingItemDecoration?.let { rv.removeItemDecoration(it) }
+        mSpacingItemDecoration = HorizontalSpaceItemDecoration(
+            PreferenceUtils.getLandIconSpacing(AppUtils.appContext)
+        )
+        rv.addItemDecoration(mSpacingItemDecoration!!)
+        rv.invalidateItemDecorations()
+        runCatching { mAmapDriveWayInfoAdapter?.notifyDataSetChanged() }
+    }
+
+    /**
+     * 把 HudLayoutConfig 里保存的位置套到当前悬浮窗上（拖完立即生效）。
+     * 整个窗挪动改 LayoutParams.x/y，窗内元素挪动改 translationX/Y。
+     */
+    fun applyLayoutOffsets() {
+        val binding = mHudFloatNaviInfoBinding ?: return
+        val ctx = AppUtils.appContext
+
+        // 整个悬浮窗
+        val rootOffset = HudLayoutConfig.getOffset(ctx, HudLayoutConfig.KEY_ROOT)
+        val lp = binding.root.layoutParams as? WindowManager.LayoutParams
+        if (lp != null) {
+            lp.x = rootOffset.x
+            lp.y = rootOffset.y
+            runCatching { mWindowManager?.updateViewLayout(binding.root, lp) }
+        }
+
+        // 窗内元素
+        applyOffset(binding.rvDriverWay, HudLayoutConfig.KEY_LANES)
+        applyOffset(binding.layoutTurnIcon, HudLayoutConfig.KEY_TURN_ICON)
+        applyOffset(binding.layoutDistance, HudLayoutConfig.KEY_DISTANCE)
+        applyOffset(binding.layoutBottomRow, HudLayoutConfig.KEY_BOTTOM)
+    }
+
+    private fun applyOffset(view: View, key: String) {
+        val o = HudLayoutConfig.getOffset(AppUtils.appContext, key)
+        view.translationX = o.x.toFloat()
+        view.translationY = o.y.toFloat()
+        Timber.tag("AmapFloatManager").d("元素 $key 应用位置 (${o.x}, ${o.y})")
+    }
 
     /** HUD 悬浮窗是否已经挂到屏幕上（用于避免重复添加 / 判断是否已启动） */
     fun isShowing(): Boolean = mShowing && mHudFloatNaviInfoBinding != null
@@ -251,6 +324,21 @@ object AmapFloatManager {
         mAmapDriveWayInfoAdapter = HudAmapDriveWayAdapter(mAmapDriveWayInfoData)
         mHudFloatNaviInfoBinding?.rvDriverWay?.adapter = mAmapDriveWayInfoAdapter
 
+        // 水平排列 + 可调间距（间距用 ItemDecoration 控制，支持负值重叠）
+        val layoutManager = androidx.recyclerview.widget.LinearLayoutManager(
+            context, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false
+        )
+        mHudFloatNaviInfoBinding?.rvDriverWay?.layoutManager = layoutManager
+        mSpacingItemDecoration = HorizontalSpaceItemDecoration(PreferenceUtils.getLandIconSpacing(context))
+        mHudFloatNaviInfoBinding?.rvDriverWay?.addItemDecoration(mSpacingItemDecoration!!)
+        // 车道区高度跟随图标尺寸
+        val iconSize = PreferenceUtils.getLandIconSize(context)
+        mHudFloatNaviInfoBinding?.rvDriverWay?.layoutParams?.let { lp ->
+            lp.height = iconSize
+            mHudFloatNaviInfoBinding?.rvDriverWay?.layoutParams = lp
+        }
+        naviInfoLayoutParams.height = BASE_HEIGHT_WITHOUT_LANES + iconSize
+
         val naviInfoView = mHudFloatNaviInfoBinding!!.root
 
         runCatching {
@@ -258,6 +346,11 @@ object AmapFloatManager {
             naviInfoView.translationZ = translationZ
         }
         naviInfoLayoutParams.gravity = Gravity.RIGHT or Gravity.BOTTOM
+
+        // 套用用户拖动保存的位置（整个窗 + 窗内各元素）
+        val rootOffset = HudLayoutConfig.getOffset(context, HudLayoutConfig.KEY_ROOT)
+        naviInfoLayoutParams.x = rootOffset.x
+        naviInfoLayoutParams.y = rootOffset.y
 
         return try {
             val wm = mWindowManager
@@ -267,6 +360,8 @@ object AmapFloatManager {
             } else {
                 wm.addView(naviInfoView, naviInfoLayoutParams)
                 mShowing = true
+                // 添加成功后立刻套用窗内元素位置
+                applyLayoutOffsets()
                 Timber.i("AmapFloatManager.showFloat 成功 displayId=$displayId")
                 true
             }

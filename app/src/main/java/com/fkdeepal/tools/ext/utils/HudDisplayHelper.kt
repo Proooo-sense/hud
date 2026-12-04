@@ -117,11 +117,11 @@ object HudDisplayHelper {
     }
 
     private fun displayType(display: Display): String = runCatching {
-        Display::class.java.getMethod("getType").invoke(display).toString()
+        Display::class.java.getMethod("getType").invoke(display)?.toString() ?: "?"
     }.getOrDefault("?")
 
     private fun displayOwnerUid(display: Display): String = runCatching {
-        Display::class.java.getMethod("getOwnerUid").invoke(display).toString()
+        Display::class.java.getMethod("getOwnerUid").invoke(display)?.toString() ?: "?"
     }.getOrDefault("?")
 
     private fun Display.isUsable(): Boolean = state != Display.STATE_OFF

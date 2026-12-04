@@ -1,11 +1,16 @@
-﻿package com.fkdeepal.tools.ext.ui.setting
+package com.fkdeepal.tools.ext.ui.setting
 
 import android.app.Activity
 import android.content.Intent
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Bundle
 import android.view.Display
+import android.view.LayoutInflater
 import android.view.MenuItem
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.preference.ListPreference
@@ -13,6 +18,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import com.fkdeepal.tools.ext.AmapFloatManager
 import com.fkdeepal.tools.ext.BuildConfig
 import com.fkdeepal.tools.ext.R
 import com.fkdeepal.tools.ext.LandColorSettingActivity
@@ -169,6 +175,95 @@ class SettingActivity: AppCompatActivity() {
                     true
                 }
             }
+
+            // 车道图标大小
+            findPreference<Preference>("key_land_icon_size_pref")?.let { pref ->
+                pref.summary = "当前尺寸: ${PreferenceUtils.getLandIconSize(requireContext())}px (30-150)"
+                pref.onPreferenceClickListener = Preference.OnPreferenceClickListener {
+                    showIconSizeDialog()
+                    true
+                }
+            }
+
+            // 车道图标间距
+            findPreference<Preference>("key_land_icon_spacing_pref")?.let { pref ->
+                pref.summary = "当前间距: ${PreferenceUtils.getLandIconSpacing(requireContext())}px (-30到30)"
+                pref.onPreferenceClickListener = Preference.OnPreferenceClickListener {
+                    showIconSpacingDialog()
+                    true
+                }
+            }
+        }
+
+        /** 车道图标大小对话框 */
+        private fun showIconSizeDialog() {
+            val currentSize = PreferenceUtils.getLandIconSize(requireContext())
+            val dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_icon_size, null)
+            val seekBar = dialogView.findViewById<SeekBar>(R.id.seekBar_icon_size)
+            val textValue = dialogView.findViewById<TextView>(R.id.text_size_value)
+
+            seekBar.max = 150
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) seekBar.min = 30
+            seekBar.progress = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) currentSize else currentSize - 30
+            textValue.text = "${currentSize}px"
+
+            seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val real = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) progress else progress + 30
+                    textValue.text = "${real}px"
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val p = seekBar?.progress ?: return
+                    val newSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) p else p + 30
+                    Timber.tag(TAG).i("图标大小调整完成: ${newSize}px")
+                    PreferenceUtils.setLandIconSize(requireContext(), newSize)
+                    findPreference<Preference>("key_land_icon_size_pref")?.summary = "当前尺寸: ${newSize}px (30-150)"
+                    AmapFloatManager.refreshIconSize()
+                }
+            })
+
+            AlertDialog.Builder(requireContext())
+                .setTitle("车道图标大小")
+                .setView(dialogView)
+                .setPositiveButton("确定") { dialog, _ -> dialog.dismiss() }
+                .show()
+        }
+
+        /** 车道图标间距对话框（-30 到 30，负值重叠） */
+        private fun showIconSpacingDialog() {
+            val currentSpacing = PreferenceUtils.getLandIconSpacing(requireContext())
+            val dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_icon_spacing, null)
+            val seekBar = dialogView.findViewById<SeekBar>(R.id.seekBar_icon_spacing)
+            val textValue = dialogView.findViewById<TextView>(R.id.text_spacing_value)
+
+            seekBar.max = 60
+            seekBar.progress = currentSpacing + 30
+            textValue.text = "${currentSpacing}px"
+
+            seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    textValue.text = "${progress - 30}px"
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val newSpacing = (seekBar?.progress ?: 30) - 30
+                    Timber.tag(TAG).i("图标间距调整完成: ${newSpacing}px")
+                    PreferenceUtils.setLandIconSpacing(requireContext(), newSpacing)
+                    findPreference<Preference>("key_land_icon_spacing_pref")?.summary = "当前间距: ${newSpacing}px (-30到30)"
+                    AmapFloatManager.refreshIconSpacing()
+                }
+            })
+
+            AlertDialog.Builder(requireContext())
+                .setTitle("车道图标间距")
+                .setView(dialogView)
+                .setPositiveButton("确定") { dialog, _ -> dialog.dismiss() }
+                .show()
         }
         
         /**

@@ -21,4 +21,18 @@
 
     <!-- 新增 gray 颜色 -->
     <color name="gray">#CCCCCC</color>
+
+    <!-- ===== 新版界面配色（深色，车机夜间友好） ===== -->
+    <color name="bg_page">#0E1116</color>
+    <color name="bg_card">#1A1F27</color>
+    <color name="bg_card_pressed">#232A34</color>
+    <color name="text_title">#F2F4F7</color>
+    <color name="text_body">#C3C9D4</color>
+    <color name="text_hint">#7C8798</color>
+    <color name="accent">#2F80ED</color>
+    <color name="accent_pressed">#1F63BE</color>
+    <color name="divider">#2A313C</color>
+    <color name="state_ok">#34A853</color>
+    <color name="state_warn">#F2A93B</color>
+    <color name="state_error">#E5484D</color>
 </resources>

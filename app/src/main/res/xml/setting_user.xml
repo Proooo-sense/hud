@@ -20,6 +20,16 @@
             android:key="key_land_color_setting"
             android:title="车道图标颜色设置"
             android:summary="设置主颜色（灰色箭头）和次颜色（红色箭头）的RGB值" />
+
+        <Preference
+            android:key="key_land_icon_size_pref"
+            android:title="车道图标大小"
+            android:summary="调整车道箭头的显示尺寸（30-150px）" />
+
+        <Preference
+            android:key="key_land_icon_spacing_pref"
+            android:title="车道图标间距"
+            android:summary="调整车道箭头之间的间隔（-30 到 30px，负值重叠）" />
     </PreferenceCategory>
     <PreferenceCategory android:title="其他" >
         <!--单选-->
