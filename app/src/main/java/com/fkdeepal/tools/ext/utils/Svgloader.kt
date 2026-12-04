@@ -60,12 +60,13 @@ object SvgLoader {
                 return null
             }
 
-            // 只修"图形明显画偏"的少数图标，其余图标一律保持原样渲染。
-            // 判定依据是 [LandIconBounds] 里算出的真实内容中心相对画布中心的偏移量，
-            // 偏移超过阈值才平移（目前会命中的是 ic_land_43/44/48 偏左、45/46 超出右边被裁）。
-            // 之前做过"全部 85 个统一居中"，会把本来正常的箭头也挪动、甚至裁边，所以改回按偏移判定。
-            val iconNumber = resourceName.removePrefix("ic_land_")
-            val centered = centerContent(picture, iconNumber)
+            // 只有车道图标（ic_land_xx）参与横向对齐；其它图标（如 ic_hud_sou_xx）原样返回，
+            // 对齐依据是"实际渲染出来的像素"，不依赖预计算边界表。
+            val centered = if (resourceName.startsWith("ic_land_")) {
+                centerContent(picture, resourceName.removePrefix("ic_land_"))
+            } else {
+                picture
+            }
 
             val drawable = PictureDrawable(centered)
             
@@ -100,39 +101,82 @@ object SvgLoader {
     /** 未识别编号时用的兜底大图标，不参与修正 */
     private const val FALLBACK_ICON = "89"
 
+    /** 图标设计画布宽度（viewBox 单位） */
+    private const val VIEWBOX_W = 40f
+
     /**
-     * 横向对齐到直行箭头的图形中心。
+     * 横向对齐到直行箭头的图形中心，**以实际渲染像素为准**测图形位置（不再依赖预计算边界表）。
      *
-     * 重要：**只动横向，绝不动纵向**。这批箭头本来就画在 40x55 画布的下半部
-     * （内容 y 约 28~45），纵向移动会让所有箭头整体上移，正是之前被"修坏"的原因。
-     *
-     * 判定依据是 [LandIconBounds] 里预先算好的真实内容边界（viewBox 单位）。
+     * 做法：把已渲染好的 Picture 画进一张同尺寸的小位图，扫描非透明像素求出真实图形的左右边界，
+     * 再把同一支图形在原尺寸的新画布上重绘一次、只做水平平移。纵向一律不动，不做任何裁剪。
+     * 平移量夹紧在"平移后仍完整落在画布内"的区间里，所以修正本身不会切掉任何笔画。
      */
     private fun centerContent(picture: Picture, iconNumber: String): Picture {
         if (iconNumber == FALLBACK_ICON) return picture
-        val bounds = LandIconBounds.get(iconNumber) ?: return picture
-        val boxW = picture.width.toFloat()
-        if (boxW <= 0f) return picture
+        val w = picture.width
+        val h = picture.height
+        if (w <= 0 || h <= 0) return picture
+        val unit = w / VIEWBOX_W
 
-        val contentCX = (bounds[0] + bounds[2]) / 2f
-        val dx = NORMAL_CONTENT_CX - contentCX
-        if (abs(dx) < CX_TOLERANCE) return picture
+        // 1) 真实渲染一遍，量出图形左右边界
+        val left: Int
+        val right: Int
+        try {
+            val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawPicture(picture)
+            val pixels = IntArray(w * h)
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            bmp.recycle()
 
-        // 夹紧，保证平移后内容仍完整落在画布里，不会因为修正反而被裁
-        val safeDx = dx.coerceIn(-bounds[0], boxW - bounds[2])
-        if (abs(safeDx) < 0.5f) return picture
+            var minX = -1
+            var maxX = -1
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val alpha = (pixels[y * w + x] ushr 24) and 0xFF
+                    if (alpha > 20) {
+                        if (minX < 0 || x < minX) minX = x
+                        if (x > maxX) maxX = x
+                    }
+                }
+            }
+            if (minX < 0 || maxX <= minX) return picture
+            left = minX
+            right = maxX
+        } catch (t: Throwable) {
+            Timber.tag(TAG).w(t, "图标 $iconNumber 像素测量失败，使用原图")
+            return picture
+        }
 
-        Timber.tag(TAG).i("图标 $iconNumber 图形中心($contentCX)偏离直行基准，横向修正 $safeDx")
+        // 2) 算出需要平移多少，才能让图形中心落在直行箭头的中心上
+        val realCX = (left + right + 1) / 2f
+        val targetCX = NORMAL_CONTENT_CX * unit
+        val dx = targetCX - realCX
+        if (abs(dx) < CX_TOLERANCE * unit) {
+            return picture
+        }
+
+        // 3) 夹紧：平移后左右边界必须仍在 0~w 内，否则不做
+        val minDx = -left.toFloat()
+        val maxDx = (w - 1 - right).toFloat()
+        if (minDx > maxDx) return picture
+        val safeDx = dx.coerceIn(minDx, maxDx)
+        if (abs(safeDx) < 1f) return picture
+
+        Timber.tag(TAG).i(
+            "图标 $iconNumber 实测图形 x=$left~$right(中心$realCX)，对齐到直行中心后平移 ${safeDx}px，" +
+                "平移后 x=${left + safeDx}~${right + safeDx}（画布 0~${w - 1}）"
+        )
 
         return try {
-            val centered = Picture()
-            val canvas: Canvas = centered.beginRecording(picture.width, picture.height)
+            val shifted = Picture()
+            val canvas: Canvas = shifted.beginRecording(w, h)
             canvas.translate(safeDx, 0f)
             canvas.drawPicture(picture)
-            centered.endRecording()
-            centered
+            shifted.endRecording()
+            shifted
         } catch (t: Throwable) {
-            Timber.tag(TAG).w(t, "图标 $iconNumber 横向修正失败，使用原图")
+            Timber.tag(TAG).w(t, "图标 $iconNumber 横向平移失败，使用原图")
             picture
         }
     }
