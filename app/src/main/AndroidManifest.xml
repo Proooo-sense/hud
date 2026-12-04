@@ -106,6 +106,7 @@
             android:exported="false"
             android:label="设置"
             android:screenOrientation="landscape"
+            android:theme="@style/Theme.App.Settings"
             android:windowSoftInputMode="adjustUnspecified|stateHidden|adjustPan|stateAlwaysHidden" />
 
         <activity

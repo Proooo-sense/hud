@@ -15,10 +15,38 @@
         <item name="android:statusBarColor">@color/bg_page</item>
         <item name="android:navigationBarColor">@color/bg_page</item>
     </style>
-    <style name="Theme.App.NoActionBar" >
+    <style name="Theme.App.NoActionBar" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryVariant">@color/accent_pressed</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:windowBackground">@color/bg_page</item>
+        <item name="android:statusBarColor">@color/bg_page</item>
+        <item name="android:navigationBarColor">@color/bg_page</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
-        <!-- Customize your theme here. -->
+    </style>
+
+    <!-- 设置页：Preference 的标题/摘要颜色显式指定，避免深浅色模式下看不见 -->
+    <style name="Theme.App.Settings" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryVariant">@color/accent_pressed</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:windowBackground">@color/bg_page</item>
+        <item name="android:statusBarColor">@color/bg_page</item>
+        <item name="android:navigationBarColor">@color/bg_page</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">false</item>
+        <item name="preferenceTheme">@style/AppPreferenceTheme</item>
+    </style>
+
+    <!-- 覆盖 Preference 默认文字色 -->
+    <style name="AppPreferenceTheme" parent="@style/PreferenceThemeOverlay">
+        <item name="android:textColorPrimary">@color/text_title</item>
+        <item name="android:textColorSecondary">@color/text_hint</item>
     </style>
     <style name="Theme.App.Hud" >
         <item name="windowActionBar">false</item>
@@ -77,5 +105,19 @@
         <item name="android:layout_height">1dp</item>
         <item name="android:layout_marginStart">18dp</item>
         <item name="android:background">@color/divider</item>
+    </style>
+
+    <!-- 投屏区域编辑器里的方向微调按钮 -->
+    <style name="EditorStepButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/text_title</item>
+        <item name="backgroundTint">@color/bg_card</item>
+        <item name="strokeColor">@color/divider</item>
     </style>
 </resources>

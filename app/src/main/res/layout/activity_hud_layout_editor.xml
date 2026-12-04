@@ -2,83 +2,25 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg_page"
     android:orientation="horizontal"
     android:padding="12dp">
 
-    <!-- 左：840x640 等比画布 -->
+    <!-- 左：等比 HUD 画布（自绘，占满剩余空间） -->
     <FrameLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="@color/black">
+        android:layout_weight="1">
 
-        <FrameLayout
-            android:id="@+id/layoutCanvas"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_hud_editor_canvas">
-
-            <LinearLayout
-                android:id="@+id/layoutElements"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="vertical">
-
-                <!-- 车道箭头行 -->
-                <TextView
-                    android:id="@+id/labelLanes"
-                    android:layout_width="match_parent"
-                    android:layout_height="55dp"
-                    android:background="@drawable/bg_hud_editor_normal"
-                    android:gravity="center"
-                    android:text="车道箭头"
-                    android:textColor="@color/white"
-                    android:textSize="12sp" />
-
-                <!-- 转向图标 -->
-                <TextView
-                    android:id="@+id/labelTurnIcon"
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/bg_hud_editor_normal"
-                    android:gravity="center"
-                    android:text="转向\n图标"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-
-                <!-- 距离/道路名 -->
-                <TextView
-                    android:id="@+id/labelDistance"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/bg_hud_editor_normal"
-                    android:gravity="center"
-                    android:text="距离 / 道路名"
-                    android:textColor="@color/white"
-                    android:textSize="12sp" />
-
-                <!-- 底部行 -->
-                <TextView
-                    android:id="@+id/labelBottom"
-                    android:layout_width="match_parent"
-                    android:layout_height="24dp"
-                    android:layout_marginTop="4dp"
-                    android:background="@drawable/bg_hud_editor_normal"
-                    android:gravity="center"
-                    android:text="时间 / 里程 / 到达"
-                    android:textColor="@color/white"
-                    android:textSize="11sp" />
-
-            </LinearLayout>
-        </FrameLayout>
+        <com.fkdeepal.tools.ext.ui.hud.HudLayoutCanvas
+            android:id="@+id/hudCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
     </FrameLayout>
 
     <!-- 右：操作区 -->
     <ScrollView
-        android:layout_width="280dp"
+        android:layout_width="300dp"
         android:layout_height="match_parent"
         android:layout_marginStart="12dp">
 
@@ -92,56 +34,62 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
-                android:textColor="@color/white"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text_body"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="方向微调（1px）"
+                android:textColor="@color/text_hint"
                 android:textSize="12sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/btnStepLeft"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    style="@style/EditorStepButton"
                     android:text="←" />
 
                 <Button
                     android:id="@+id/btnStepUp"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    style="@style/EditorStepButton"
                     android:text="↑" />
 
                 <Button
                     android:id="@+id/btnStepDown"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    style="@style/EditorStepButton"
                     android:text="↓" />
 
                 <Button
                     android:id="@+id/btnStepRight"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    style="@style/EditorStepButton"
                     android:text="→" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/btnResetSelected"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="重置当前元素" />
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="重置当前元素"
+                android:textColor="@color/text_title" />
 
             <Button
                 android:id="@+id/btnResetAll"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="全部重置" />
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="全部重置"
+                android:textColor="@color/text_title" />
 
         </LinearLayout>
     </ScrollView>

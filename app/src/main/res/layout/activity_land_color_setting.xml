@@ -14,6 +14,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="主颜色（灰色箭头）"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -37,7 +38,8 @@
                 android:id="@+id/tvPrimaryColorValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="#808080"
+                android:textColor="@color/text_title"
+            android:text="#808080"
                 android:textSize="14sp" />
 
         </LinearLayout>
@@ -45,6 +47,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="红色分量" />
 
         <SeekBar
@@ -56,6 +59,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="绿色分量" />
 
         <SeekBar
@@ -67,6 +71,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="蓝色分量" />
 
         <SeekBar
@@ -86,6 +91,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="次颜色（红色箭头）"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -109,7 +115,8 @@
                 android:id="@+id/tvSecondaryColorValue"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="#FF0000"
+                android:textColor="@color/text_title"
+            android:text="#FF0000"
                 android:textSize="14sp" />
 
         </LinearLayout>
@@ -117,6 +124,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="红色分量" />
 
         <SeekBar
@@ -128,6 +136,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="绿色分量" />
 
         <SeekBar
@@ -139,6 +148,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:textColor="@color/text_title"
             android:text="蓝色分量" />
 
         <SeekBar

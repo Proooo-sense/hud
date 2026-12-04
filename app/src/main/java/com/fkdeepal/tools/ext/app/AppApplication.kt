@@ -36,6 +36,13 @@ class AppApplication : Application(){
         
         // 启用矢量图资源支持
         AppCompatDelegate.setCompatVectorFromResourcesEnabled(true)
+
+        // 强制深色模式：界面统一用深色背景，若跟随系统浅色会让文字变成深色而看不见
+        // （设置页/颜色设置页的 Preference 文字取自主题，DayNight 在浅色下是深色字）
+        runCatching {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        }.onFailure { Timber.e(it, "设置深色模式失败") }
+
         AppUtils.setContext(applicationContext)
         
         // 初始化日志

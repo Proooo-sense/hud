@@ -16,7 +16,7 @@
        android:layout_toLeftOf="@id/tvSize"
        android:layout_height="wrap_content"
        android:layout_marginRight="8dp"
-       android:textColor="@color/text_thirdly"
+       android:textColor="@color/text_hint"
        android:textSize="14dp"
        tools:text="08/06/2024 14:32" />
    <TextView
@@ -24,7 +24,7 @@
        android:id="@+id/tvSize"
        android:layout_width="wrap_content"
        android:layout_height="wrap_content"
-       android:textColor="@color/text_thirdly"
+       android:textColor="@color/text_hint"
        android:textSize="12dp"
        tools:text="xx mb" />
 

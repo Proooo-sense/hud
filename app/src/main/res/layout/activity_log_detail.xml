@@ -25,7 +25,7 @@
                 android:id="@+id/tvContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/text_secondary"
+                android:textColor="@color/text_body"
                 android:textSize="14dp" />
         </LinearLayout>
     </com.fkdeepal.tools.ext.widget.ObservableScrollView>
