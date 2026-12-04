@@ -272,15 +272,19 @@ object HudDisplayHelper {
         val displays = listDisplays(context)
         if (displays.isEmpty()) return null
 
-        // 1) 设置页里手动指定的屏幕（包括手动指到中控屏，属于用户明确选择）
+        // 1) 设置页里手动指定的屏幕：用户选了哪块就用哪块，不按分辨率/主屏限制，
+        //    方便在任意一块屏（含内置主屏）上测试投屏。
         val savedId = runCatching { UserDataManager.getHudDisplayId() }.getOrNull()
-        if (savedId != null && savedId != Display.DEFAULT_DISPLAY) {
+        if (savedId != null) {
             val saved = displays.firstOrNull { it.displayId == savedId }
-            if (saved != null && saved.isUsable()) return saved
+            if (saved != null && saved.isUsable()) {
+                Timber.i("$TAG 使用设置里手动指定的屏: ${describe(saved)}")
+                return saved
+            }
             Timber.w("$TAG 设置里保存的屏幕 id=$savedId 已不存在或不可用，改为自动匹配")
         }
 
-        // 2) 按 HUD 分辨率自动识别（OTA 后 840x640）
+        // 2) 没手动选时，再按 HUD 分辨率自动识别（OTA 后 840x640）
         displays.firstOrNull { d ->
             d.isUsable() && KNOWN_HUD_SIZES.any { it.first == d.width && it.second == d.height }
         }?.let {
@@ -288,8 +292,13 @@ object HudDisplayHelper {
             return it
         }
 
-        // 3) 找不到就返回 null（不再瞎猜副屏，否则会把 HUD 画到中控屏上）
-        Timber.w("$TAG 没找到 HUD 屏，当前:\n${displayBrief(context)}")
+        // 3) 都没匹配上：返回当前第一块可用屏兜底，避免测试时一律判 null 无法投屏
+        displays.firstOrNull { it.isUsable() }?.let {
+            Timber.w("$TAG 未按分辨率识别到 HUD 屏，兜底使用: ${describe(it)}")
+            return it
+        }
+
+        Timber.w("$TAG 没找到可用屏，当前:\n${displayBrief(context)}")
         return null
     }
 
