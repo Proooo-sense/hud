@@ -60,9 +60,10 @@ object SvgLoader {
                 return null
             }
 
-            // 把图形内容在 40x55 画布里统一居中：
-            // 有些图标的路径整体画在左半边或超出右边（如 ic_land_43/44/48、45/46），
-            // 直接渲染会出现"某个箭头与邻居间距特别大"或直接被裁掉。
+            // 只修"图形明显画偏"的少数图标，其余图标一律保持原样渲染。
+            // 判定依据是 [LandIconBounds] 里算出的真实内容中心相对画布中心的偏移量，
+            // 偏移超过阈值才平移（目前会命中的是 ic_land_43/44/48 偏左、45/46 超出右边被裁）。
+            // 之前做过"全部 85 个统一居中"，会把本来正常的箭头也挪动、甚至裁边，所以改回按偏移判定。
             val iconNumber = resourceName.removePrefix("ic_land_")
             val centered = centerContent(picture, iconNumber)
 
@@ -87,35 +88,46 @@ object SvgLoader {
     }
     
     /**
-     * 将图标内容在画布内水平/垂直居中。
+     * 这批箭头图形在 40 宽的画布里，正常图标的图形中心都落在 x≈27.7。
+     * 掉头这一组（ic_land_43 / 44 / 47 / 48）的路径整体画在左边（中心 x≈11~13），
+     * 右半边留了一大片空白，所以它和后面那支箭头之间的空隙看着特别大。
+     */
+    private const val NORMAL_CONTENT_CX = 27.7f
+
+    /** 只修这几支掉头图标，其余全部原样渲染（不碰） */
+    private val UTURN_ICONS = setOf("43", "44", "47", "48")
+
+    /**
+     * 只对掉头图标做横向位置修正，让它的图形中心与其它箭头对齐。
      *
-     * 依据 [LandIconBounds] 里预先算好的真实图形边界（viewBox 单位），
-     * 把内容中心平移到画布中心。这样每个箭头的"视觉中心"都落在同一点，
-     * 相邻箭头间距才会一致（不会出现第一个与第二个之间特别宽）。
+     * 重要：**只动横向，绝不动纵向**。这批箭头本来就画在 40x55 画布的下半部
+     * （内容 y 约 28~45），纵向移动会让所有箭头整体上移，正是之前被"修坏"的原因。
+     *
+     * 判定依据是 [LandIconBounds] 里预先算好的真实内容边界（viewBox 单位）。
      */
     private fun centerContent(picture: Picture, iconNumber: String): Picture {
+        if (iconNumber !in UTURN_ICONS) return picture
         val bounds = LandIconBounds.get(iconNumber) ?: return picture
         val boxW = picture.width.toFloat()
-        val boxH = picture.height.toFloat()
-        if (boxW <= 0f || boxH <= 0f) return picture
+        if (boxW <= 0f) return picture
 
         val contentCX = (bounds[0] + bounds[2]) / 2f
-        val contentCY = (bounds[1] + bounds[3]) / 2f
-        val dx = boxW / 2f - contentCX
-        val dy = boxH / 2f - contentCY
+        val dx = NORMAL_CONTENT_CX - contentCX
+        // 夹紧，保证平移后内容仍完整落在画布里
+        val safeDx = dx.coerceIn(-bounds[0], boxW - bounds[2])
+        if (abs(safeDx) < 0.5f) return picture
 
-        if (abs(dx) < 0.5f && abs(dy) < 0.5f) return picture
+        Timber.tag(TAG).i("图标 $iconNumber 为掉头图标，横向修正 $safeDx")
 
         return try {
             val centered = Picture()
             val canvas: Canvas = centered.beginRecording(picture.width, picture.height)
-            canvas.translate(dx, dy)
+            canvas.translate(safeDx, 0f)
             canvas.drawPicture(picture)
             centered.endRecording()
-            Timber.tag(TAG).d("图标 $iconNumber 内容居中 dx=$dx dy=$dy")
             centered
         } catch (t: Throwable) {
-            Timber.tag(TAG).w(t, "图标 $iconNumber 居中失败，使用原图")
+            Timber.tag(TAG).w(t, "图标 $iconNumber 横向修正失败，使用原图")
             picture
         }
     }
