@@ -20,7 +20,7 @@
 
     <!-- 右：操作区 -->
     <ScrollView
-        android:layout_width="300dp"
+        android:layout_width="320dp"
         android:layout_height="match_parent"
         android:layout_marginStart="12dp">
 
@@ -37,6 +37,14 @@
                 android:lineSpacingExtra="3dp"
                 android:textColor="@color/text_body"
                 android:textSize="13sp" />
+
+            <!-- 各元素：可见开关 + 缩放滑块，代码动态填充 -->
+            <LinearLayout
+                android:id="@+id/elementControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
 
             <TextView
                 android:layout_width="match_parent"

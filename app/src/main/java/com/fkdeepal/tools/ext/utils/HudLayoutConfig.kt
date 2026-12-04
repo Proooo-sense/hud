@@ -1,6 +1,8 @@
 package com.fkdeepal.tools.ext.utils
 
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.view.Display
 import com.fkdeepal.tools.ext.AmapFloatManager
 import timber.log.Timber
 
@@ -69,7 +71,29 @@ object HudLayoutConfig {
             .onFailure { Timber.e(it, "应用 HUD 位置失败") }
     }
 
-    // ========== HUD 区域尺寸（默认 840x640） ==========
+    // ========== 元素可见性 / 缩放 ==========
+
+    /** 缩放键后缀：系数，默认 1.0（100%），范围 0.5~2.0 */
+    private fun scaleKey(key: String) = "${key}_scale"
+
+    /** 可见性键后缀：默认显示 true */
+    private fun visibleKey(key: String) = "${key}_visible"
+
+    fun getScale(context: Context, key: String): Float =
+        prefs(context).getFloat(scaleKey(key), 1f).coerceIn(0.5f, 2f)
+
+    fun setScale(context: Context, key: String, scale: Float) {
+        prefs(context).edit().putFloat(scaleKey(key), scale.coerceIn(0.5f, 2f)).apply()
+    }
+
+    fun isVisible(context: Context, key: String): Boolean =
+        prefs(context).getBoolean(visibleKey(key), true)
+
+    fun setVisible(context: Context, key: String, visible: Boolean) {
+        prefs(context).edit().putBoolean(visibleKey(key), visible).apply()
+    }
+
+    // ========== HUD 区域尺寸 ==========
     private const val KEY_AREA_W = "area_width"
     private const val KEY_AREA_H = "area_height"
 
@@ -78,5 +102,33 @@ object HudLayoutConfig {
 
     fun setAreaSize(context: Context, width: Int, height: Int) {
         prefs(context).edit().putInt(KEY_AREA_W, width).putInt(KEY_AREA_H, height).apply()
+    }
+
+    /**
+     * 解析当前投屏目标屏的真实分辨率（宽、高）。
+     * 优先按设置里手动保存的 displayId 找；找不到再取主屏。
+     * 返回 null 表示系统拿不到屏幕信息。
+     */
+    fun resolveScreenSize(context: Context): Pair<Int, Int>? {
+        val manager = runCatching {
+            context.getSystemService(DisplayManager::class.java)
+        }.getOrNull() ?: return null
+
+        val displays = runCatching { manager.displays.toList() }.getOrDefault(emptyList())
+        if (displays.isEmpty()) return null
+
+        val savedId = runCatching {
+            com.fkdeepal.tools.ext.manager.UserDataManager.getHudDisplayId()
+        }.getOrNull()
+
+        val target = savedId?.let { id -> displays.firstOrNull { it.displayId == id } }
+            ?: displays.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
+            ?: displays.firstOrNull()
+
+        return runCatching {
+            val metrics = android.util.DisplayMetrics()
+            target!!.getMetrics(metrics)
+            metrics.widthPixels to metrics.heightPixels
+        }.getOrNull()
     }
 }

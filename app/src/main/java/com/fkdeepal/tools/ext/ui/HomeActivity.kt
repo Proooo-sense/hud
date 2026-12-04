@@ -82,7 +82,13 @@ class HomeActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val hud = HudDisplayHelper.findHudDisplay(this)
         val showing = AmapFloatManager.isShowing()
-        val area = "${HudLayoutConfig.getAreaWidth(this)}x${HudLayoutConfig.getAreaHeight(this)}"
+        val screenSize = HudLayoutConfig.resolveScreenSize(this)
+        val area = if (screenSize != null) {
+            HudLayoutConfig.setAreaSize(this, screenSize.first, screenSize.second)
+            "${screenSize.first}x${screenSize.second}"
+        } else {
+            "${HudLayoutConfig.getAreaWidth(this)}x${HudLayoutConfig.getAreaHeight(this)}"
+        }
         tvLayoutEditorValue.text = "$area · 拖动调整"
 
         val sb = StringBuilder()

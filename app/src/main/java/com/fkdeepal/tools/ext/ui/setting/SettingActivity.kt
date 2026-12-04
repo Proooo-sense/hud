@@ -221,7 +221,7 @@ class SettingActivity: AppCompatActivity() {
 
             // 车道图标间距
             findPreference<Preference>("key_land_icon_spacing_pref")?.let { pref ->
-                pref.summary = "当前间距: ${PreferenceUtils.getLandIconSpacing(requireContext())}px (-30到30)"
+                pref.summary = "当前间距: ${PreferenceUtils.getLandIconSpacing(requireContext())}px (-60到60)"
                 pref.onPreferenceClickListener = Preference.OnPreferenceClickListener {
                     showIconSpacingDialog()
                     true

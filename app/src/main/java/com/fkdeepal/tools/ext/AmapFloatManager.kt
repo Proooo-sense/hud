@@ -18,7 +18,6 @@ import androidx.core.text.color
 import androidx.core.text.scale
 import com.fkdeepal.tools.ext.adapter.HudAmapDriveWayAdapter
 import com.fkdeepal.tools.ext.bean.AmapDriveWayInfoBean
-import com.fkdeepal.tools.ext.databinding.FloatHudDriveWayBinding
 import com.fkdeepal.tools.ext.databinding.FloatHudNaviInfoBinding
 import com.fkdeepal.tools.ext.event.hud.AmapNaviDriveWayEvent
 import com.fkdeepal.tools.ext.event.hud.AmapNaviGuideEndEvent
@@ -103,18 +102,30 @@ object AmapFloatManager {
             runCatching { mWindowManager?.updateViewLayout(binding.root, lp) }
         }
 
-        // 窗内元素
-        applyOffset(binding.rvDriverWay, HudLayoutConfig.KEY_LANES)
-        applyOffset(binding.layoutTurnIcon, HudLayoutConfig.KEY_TURN_ICON)
-        applyOffset(binding.layoutDistance, HudLayoutConfig.KEY_DISTANCE)
-        applyOffset(binding.layoutBottomRow, HudLayoutConfig.KEY_BOTTOM)
+        // 窗内元素：可见性 + 缩放 + 位置
+        applyElement(binding.rvDriverWay, HudLayoutConfig.KEY_LANES)
+        applyElement(binding.layoutTurnIcon, HudLayoutConfig.KEY_TURN_ICON)
+        applyElement(binding.layoutDistance, HudLayoutConfig.KEY_DISTANCE)
+        applyElement(binding.layoutBottomRow, HudLayoutConfig.KEY_BOTTOM)
     }
 
-    private fun applyOffset(view: View, key: String) {
-        val o = HudLayoutConfig.getOffset(AppUtils.appContext, key)
+    private fun applyElement(view: View, key: String) {
+        val ctx = AppUtils.appContext
+
+        // 可见性（关闭的元素不在 HUD 上显示）
+        view.visibility = if (HudLayoutConfig.isVisible(ctx, key)) View.VISIBLE else View.GONE
+
+        // 位置偏移
+        val o = HudLayoutConfig.getOffset(ctx, key)
         view.translationX = o.x.toFloat()
         view.translationY = o.y.toFloat()
-        Timber.tag("AmapFloatManager").d("元素 $key 应用位置 (${o.x}, ${o.y})")
+
+        // 缩放（整窗缩放单独由 root 的缩放系数控制，窗内元素按各自系数）
+        val scale = HudLayoutConfig.getScale(ctx, key)
+        view.scaleX = scale
+        view.scaleY = scale
+
+        Timber.tag("AmapFloatManager").d("元素 $key 位置(${o.x}, ${o.y}) 缩放${scale} 可见=${view.visibility == View.VISIBLE}")
     }
 
     /** HUD 悬浮窗是否已经挂到屏幕上（用于避免重复添加 / 判断是否已启动） */
@@ -358,6 +369,10 @@ object AmapFloatManager {
         val rootOffset = HudLayoutConfig.getOffset(context, HudLayoutConfig.KEY_ROOT)
         naviInfoLayoutParams.x = rootOffset.x
         naviInfoLayoutParams.y = rootOffset.y
+        // 整窗缩放系数
+        val rootScale = HudLayoutConfig.getScale(context, HudLayoutConfig.KEY_ROOT)
+        naviInfoView.scaleX = rootScale
+        naviInfoView.scaleY = rootScale
 
         return try {
             val wm = mWindowManager

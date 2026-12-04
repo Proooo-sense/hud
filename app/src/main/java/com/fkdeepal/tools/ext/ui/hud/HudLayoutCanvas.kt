@@ -13,9 +13,10 @@ import com.fkdeepal.tools.ext.utils.HudLayoutConfig
 /**
  * “投屏区域”预览画布（自绘，不依赖嵌套布局，缩放/拖动都不会错位）。
  *
- * 画布按 HUD 真实分辨率（默认 840x640）等比缩放，画的就是 HUD 上那几块：
- * 车道箭头 / 转向图标 / 距离·路名 / 底部行。
- * 按住某个块拖动 → 更新偏移 → 回调 [onElementMoved] → HUD 实时跟随。
+ * 画布按当前投屏目标屏的真实分辨率等比铺满，画的就是 HUD 上那几块：
+ * 整个 HUD 区域 / 车道箭头 / 转向图标 / 距离·路名 / 底部行。
+ * 位置、缩放、可见性都从 [HudLayoutConfig] 读取，拖动即回调 [onElementMoved]，
+ * HUD 上实时跟随。元素矩形被限制在屏幕区域内，不会拖到框外消失。
  */
 class HudLayoutCanvas @JvmOverloads constructor(
     context: Context,
@@ -46,7 +47,8 @@ class HudLayoutCanvas @JvmOverloads constructor(
             }
         }
 
-    private val paintBg = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paintBoard = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paintRoot = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paintBlock = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paintSelected = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paintText = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,8 +79,11 @@ class HudLayoutCanvas @JvmOverloads constructor(
     private var startY = 0
 
     init {
-        paintBg.color = Color.parseColor("#101418")
-        paintBlock.color = Color.parseColor("#33FFFFFF")
+        paintBoard.color = Color.parseColor("#101418")
+        paintRoot.color = Color.parseColor("#2EFFFFFF") // 整个 HUD 区域：淡白色块
+        paintRoot.style = Paint.Style.FILL
+
+        paintBlock.color = Color.parseColor("#44FFFFFF")
         paintBlock.style = Paint.Style.FILL
 
         paintSelected.color = Color.parseColor("#5534A853")
@@ -93,8 +98,8 @@ class HudLayoutCanvas @JvmOverloads constructor(
     }
 
     fun setArea(areaW: Int, areaH: Int) {
-        this.areaW = areaW
-        this.areaH = areaH
+        this.areaW = areaW.coerceAtLeast(1)
+        this.areaH = areaH.coerceAtLeast(1)
         requestLayout()
         invalidate()
     }
@@ -107,12 +112,32 @@ class HudLayoutCanvas @JvmOverloads constructor(
     private fun toScreenX(hudX: Float) = board.left + hudX * scale
     private fun toScreenY(hudY: Float) = board.top + hudY * scale
 
-    /** 每块在屏幕上的矩形（含保存的偏移） */
+    /** 根区域（整个 HUD 区域）在屏幕上的矩形：位于屏内，位置取 root 偏移 */
+    private fun rootRect(): RectF {
+        val o = HudLayoutConfig.getOffset(context, HudLayoutConfig.KEY_ROOT)
+        val rootScale = HudLayoutConfig.getScale(context, HudLayoutConfig.KEY_ROOT)
+        val w = 275f * rootScale
+        val h = 134f * rootScale
+        // 根区域默认落在右下角；偏移在屏内约束
+        val maxX = (areaW - w).coerceAtLeast(0f)
+        val maxY = (areaH - h).coerceAtLeast(0f)
+        val l = toScreenX(o.x.coerceIn(0, maxX.toInt()).toFloat())
+        val t = toScreenY(o.y.coerceIn(0, maxY.toInt()).toFloat())
+        return RectF(l, t, l + w * scale, t + h * scale)
+    }
+
+    /** 某块在屏幕上的矩形（含保存的偏移、缩放；可见性由外部判断） */
     private fun rectOf(b: Block): RectF {
         val o = HudLayoutConfig.getOffset(context, b.key)
-        val l = toScreenX(b.left + o.x)
-        val t = toScreenY(b.top + o.y)
-        return RectF(l, t, l + b.width * scale, t + b.height * scale)
+        val s = HudLayoutConfig.getScale(context, b.key)
+        val w = b.width * s
+        val h = b.height * s
+        // 块相对根区域内部布局；偏移叠加后约束在屏内，避免拖出视野消失
+        val maxX = (areaW - w).coerceAtLeast(0f)
+        val maxY = (areaH - h).coerceAtLeast(0f)
+        val l = toScreenX((b.left + o.x).coerceIn(0f, maxX).toFloat())
+        val t = toScreenY((b.top + o.y).coerceIn(0f, maxY).toFloat())
+        return RectF(l, t, l + w * scale, t + h * scale)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -132,7 +157,7 @@ class HudLayoutCanvas @JvmOverloads constructor(
         super.onDraw(canvas)
 
         // 背景
-        canvas.drawColor(paintBg.color)
+        canvas.drawColor(paintBoard.color)
 
         // HUD 区域边框 + 网格
         paintGrid.color = Color.parseColor("#55FFFFFF")
@@ -153,8 +178,23 @@ class HudLayoutCanvas @JvmOverloads constructor(
             gy += step
         }
 
-        // 各块
+        // 整个 HUD 区域：淡白色块（先画在最底层）
+        if (HudLayoutConfig.isVisible(context, HudLayoutConfig.KEY_ROOT)) {
+            val root = rootRect()
+            canvas.drawRect(root, paintRoot)
+            paintGrid.color = if (HudLayoutConfig.KEY_ROOT == selectedKey)
+                Color.parseColor("#FF34A853") else Color.parseColor("#88FFFFFF")
+            paintGrid.strokeWidth = if (HudLayoutConfig.KEY_ROOT == selectedKey) 3f else 1.5f
+            canvas.drawRect(root, paintGrid)
+            paintText.textAlign = Paint.Align.CENTER
+            paintText.color = Color.WHITE
+            val cy = root.centerY() - (paintText.ascent() + paintText.descent()) / 2f
+            canvas.drawText(HudLayoutConfig.label(HudLayoutConfig.KEY_ROOT), root.centerX(), cy, paintText)
+        }
+
+        // 各元素（已隐藏的不画）
         baseBlocks.forEach { b ->
+            if (!HudLayoutConfig.isVisible(context, b.key)) return@forEach
             val r = rectOf(b)
             canvas.drawRect(r, if (b.key == selectedKey) paintSelected else paintBlock)
 
@@ -167,18 +207,14 @@ class HudLayoutCanvas @JvmOverloads constructor(
             paintText.textAlign = Paint.Align.CENTER
             paintText.color = Color.WHITE
             val cy = r.centerY() - (paintText.ascent() + paintText.descent()) / 2f
-            if (r.width() > paintText.measureText(b.label) * 1.05f) {
-                canvas.drawText(b.label, r.centerX(), cy, paintText)
-            } else {
-                canvas.drawText(b.label, r.centerX(), cy, paintText)
-            }
+            canvas.drawText(b.label, r.centerX(), cy, paintText)
         }
 
         // 尺寸提示
         paintText.textAlign = Paint.Align.LEFT
         paintText.color = Color.parseColor("#AAAAAA")
         paintText.textSize = 22f
-        canvas.drawText("HUD ${areaW}x${areaH}   缩放 ${String.format("%.2f", scale)}x",
+        canvas.drawText("屏幕 ${areaW}x${areaH}   缩放 ${String.format("%.2f", scale)}x",
             board.left, board.top - 10f, paintText)
         paintText.textSize = 26f
     }
@@ -210,13 +246,13 @@ class HudLayoutCanvas @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 val key = draggingKey ?: return true
-                // 屏幕像素 → HUD 像素；偏移量做边界约束，避免拖出视野后找不回来
+                // 屏幕像素 → HUD 像素；偏移约束在屏内，避免拖出视野后找不回来
                 val dx = ((event.rawX - downRawX) / scale).toInt()
                 val dy = ((event.rawY - downRawY) / scale).toInt()
                 val maxX = areaW.toInt()
                 val maxY = areaH.toInt()
-                val nx = (startX + dx).coerceIn(-maxX, maxX)
-                val ny = (startY + dy).coerceIn(-maxY, maxY)
+                val nx = (startX + dx).coerceIn(0, maxX)
+                val ny = (startY + dy).coerceIn(0, maxY)
                 HudLayoutConfig.setOffset(context, key, nx, ny)
                 onElementMoved?.invoke(key, nx, ny)
                 invalidate()
@@ -237,7 +273,9 @@ class HudLayoutCanvas @JvmOverloads constructor(
     }
 
     private fun keyAt(x: Float, y: Float): String? {
-        // 倒序 = 后画的在上层
-        return baseBlocks.asReversed().firstOrNull { rectOf(it).contains(x, y) }?.key
+        // 倒序 = 后画的在上层；已隐藏的元素不可点
+        return baseBlocks.asReversed()
+            .filter { HudLayoutConfig.isVisible(context, it.key) }
+            .firstOrNull { rectOf(it).contains(x, y) }?.key
     }
 }
