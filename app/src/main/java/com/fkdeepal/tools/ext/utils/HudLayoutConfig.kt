@@ -2,7 +2,6 @@ package com.fkdeepal.tools.ext.utils
 
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.view.Display
 import com.fkdeepal.tools.ext.AmapFloatManager
 import timber.log.Timber
 
@@ -106,8 +105,9 @@ object HudLayoutConfig {
 
     /**
      * 解析当前投屏目标屏的真实分辨率（宽、高）。
-     * 优先按设置里手动保存的 displayId 找；找不到再取主屏。
-     * 返回 null 表示系统拿不到屏幕信息。
+     * 1) 设置里手动选的 displayId；
+     * 2) 没选但正在投屏时，用当前正在投的那块屏；
+     * 3) 都没有则返回 null（调用方应提示"先选择投屏屏幕ID"，不要臆造分辨率）。
      */
     fun resolveScreenSize(context: Context): Pair<Int, Int>? {
         val manager = runCatching {
@@ -120,15 +120,64 @@ object HudLayoutConfig {
         val savedId = runCatching {
             com.fkdeepal.tools.ext.manager.UserDataManager.getHudDisplayId()
         }.getOrNull()
+        // 没手动选时，用正在投屏的那块屏
+        val castingId = runCatching { AmapFloatManager.castingDisplayId }.getOrNull()
 
         val target = savedId?.let { id -> displays.firstOrNull { it.displayId == id } }
-            ?: displays.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
-            ?: displays.firstOrNull()
+            ?: castingId?.let { id -> displays.firstOrNull { it.displayId == id } }
+            ?: return null
 
         return runCatching {
             val metrics = android.util.DisplayMetrics()
-            target!!.getMetrics(metrics)
+            target.getMetrics(metrics)
             metrics.widthPixels to metrics.heightPixels
         }.getOrNull()
+    }
+
+    /** 悬浮窗宽度（px，未缩放） */
+    const val WINDOW_WIDTH = 275f
+
+    /** 悬浮窗里车道行以外的高度兜底值：转向块 60 + 底部行 24，测不到真实布局时用 */
+    const val WINDOW_HEIGHT_BASE = 84f
+
+    private var cachedIconSize = -1
+    private var cachedWindowHeight = 0f
+
+    /**
+     * 悬浮窗高度（px，未缩放）：实测 [float_hud_navi_info] 在宽度 275 下的真实高度，
+     * 这样车道行（随图标尺寸变）和底部行都不会被窗口裁掉，画布也和 HUD 一致。
+     */
+    fun windowHeight(context: Context): Float {
+        val iconSize = PreferenceUtils.getLandIconSize(context)
+        if (iconSize == cachedIconSize && cachedWindowHeight > 0f) return cachedWindowHeight
+
+        val measured = runCatching {
+            val b = com.fkdeepal.tools.ext.databinding.FloatHudNaviInfoBinding.inflate(
+                android.view.LayoutInflater.from(context)
+            )
+            b.rvDriverWay.layoutParams?.let { lp ->
+                lp.height = iconSize
+                b.rvDriverWay.layoutParams = lp
+            }
+            b.root.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(
+                    WINDOW_WIDTH.toInt(), android.view.View.MeasureSpec.EXACTLY
+                ),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED)
+            )
+            b.root.measuredHeight
+        }.getOrDefault(0)
+
+        cachedIconSize = iconSize
+        cachedWindowHeight =
+            if (measured > 0) measured.toFloat() else WINDOW_HEIGHT_BASE + iconSize
+        Timber.d("HUD 窗口高度实测=${cachedWindowHeight} iconSize=$iconSize")
+        return cachedWindowHeight
+    }
+
+    /** 图标尺寸/布局变化后丢弃高度缓存 */
+    fun invalidateWindowHeight() {
+        cachedIconSize = -1
+        cachedWindowHeight = 0f
     }
 }

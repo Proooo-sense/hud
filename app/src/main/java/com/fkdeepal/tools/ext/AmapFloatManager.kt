@@ -42,6 +42,17 @@ object AmapFloatManager {
     private var mShowing = false
     private var mSpacingItemDecoration: HorizontalSpaceItemDecoration? = null
 
+    /** 悬浮窗外层容器（承载整窗缩放；窗口尺寸按缩放后的原始尺寸给） */
+    private var mWindowContainer: android.widget.FrameLayout? = null
+
+    /** 当前正在投屏的屏幕 id（未投屏为 null），编辑器在没手动选屏时用它取分辨率 */
+    @Volatile
+    var castingDisplayId: Int? = null
+        private set
+
+    /** 转向主箭头的 RGB 闪烁动画 */
+    private var mTurnFlashAnimator: android.animation.ValueAnimator? = null
+
     /** 车道行以外的高度（134 - 55），图标尺寸变化时保持这部分不变 */
     private const val BASE_HEIGHT_WITHOUT_LANES = 79
 
@@ -56,11 +67,19 @@ object AmapFloatManager {
                 val lp = binding.rvDriverWay.layoutParams
                 lp.height = iconSize
                 binding.rvDriverWay.layoutParams = lp
-                // 悬浮窗整体高度也要跟着变，否则超出部分被裁
-                val rootLp = binding.root.layoutParams as? WindowManager.LayoutParams
-                if (rootLp != null) {
-                    rootLp.height = BASE_HEIGHT_WITHOUT_LANES + iconSize
-                    mWindowManager?.updateViewLayout(binding.root, rootLp)
+
+                // 内层根 view 保持原始尺寸，外层窗口按缩放系数放大
+                HudLayoutConfig.invalidateWindowHeight()
+                val rawH = HudLayoutConfig.windowHeight(AppUtils.appContext).toInt().coerceAtLeast(1)
+                binding.root.layoutParams = android.widget.FrameLayout.LayoutParams(
+                    HudLayoutConfig.WINDOW_WIDTH.toInt(), rawH
+                )
+                val rootScale = HudLayoutConfig.getScale(AppUtils.appContext, HudLayoutConfig.KEY_ROOT)
+                val container = mWindowContainer
+                val containerLp = container?.layoutParams as? WindowManager.LayoutParams
+                if (containerLp != null && container != null) {
+                    containerLp.height = (rawH * rootScale).toInt().coerceAtLeast(1)
+                    mWindowManager?.updateViewLayout(container, containerLp)
                 }
                 adapter.notifyDataSetChanged()
             }.onFailure { Timber.e(it, "refreshIconSize 失败") }
@@ -93,14 +112,28 @@ object AmapFloatManager {
         val binding = mHudFloatNaviInfoBinding ?: return
         val ctx = AppUtils.appContext
 
-        // 整个悬浮窗
+        val rootScale = HudLayoutConfig.getScale(ctx, HudLayoutConfig.KEY_ROOT)
+        val iconSize = PreferenceUtils.getLandIconSize(ctx)
+
+        // 整个悬浮窗：位置 + 缩放（缩放靠"外层容器尺寸 + 内层根 view 缩放"实现，
+        // 只改 scaleX 会被窗口自身尺寸裁掉，所以窗口也要同步放大）
         val rootOffset = HudLayoutConfig.getOffset(ctx, HudLayoutConfig.KEY_ROOT)
-        val lp = binding.root.layoutParams as? WindowManager.LayoutParams
-        if (lp != null) {
+        val container = mWindowContainer
+        val lp = container?.layoutParams as? WindowManager.LayoutParams
+        if (lp != null && container != null) {
             lp.x = rootOffset.x
             lp.y = rootOffset.y
-            runCatching { mWindowManager?.updateViewLayout(binding.root, lp) }
+            lp.width = (HudLayoutConfig.WINDOW_WIDTH * rootScale).toInt().coerceAtLeast(1)
+            lp.height = (HudLayoutConfig.windowHeight(ctx) * rootScale).toInt().coerceAtLeast(1)
+            binding.root.pivotX = 0f
+            binding.root.pivotY = 0f
+            binding.root.scaleX = rootScale
+            binding.root.scaleY = rootScale
+            runCatching { mWindowManager?.updateViewLayout(container, lp) }
         }
+        // 整个 HUD 区域的开关
+        container?.visibility =
+            if (HudLayoutConfig.isVisible(ctx, HudLayoutConfig.KEY_ROOT)) View.VISIBLE else View.INVISIBLE
 
         // 窗内元素：可见性 + 缩放 + 位置
         applyElement(binding.rvDriverWay, HudLayoutConfig.KEY_LANES)
@@ -112,8 +145,9 @@ object AmapFloatManager {
     private fun applyElement(view: View, key: String) {
         val ctx = AppUtils.appContext
 
-        // 可见性（关闭的元素不在 HUD 上显示）
-        view.visibility = if (HudLayoutConfig.isVisible(ctx, key)) View.VISIBLE else View.GONE
+        // 可见性（关闭的元素不在 HUD 上显示）。用 INVISIBLE 而不是 GONE：
+        // GONE 会让后面的元素整体上移，投屏区域编辑器里算好的位置就对不上了
+        view.visibility = if (HudLayoutConfig.isVisible(ctx, key)) View.VISIBLE else View.INVISIBLE
 
         // 位置偏移
         val o = HudLayoutConfig.getOffset(ctx, key)
@@ -180,11 +214,63 @@ object AmapFloatManager {
 
     fun hideHudFloat() {
         unregisterReceiver()
-        mHudFloatNaviInfoBinding?.let {
-            runCatching { mWindowManager?.removeView(it.root) }
+        stopTurnFlash()
+        val container = mWindowContainer
+        runCatching {
+            if (container != null) mWindowManager?.removeView(container)
+            else mHudFloatNaviInfoBinding?.let { mWindowManager?.removeView(it.root) }
         }
         mShowing = false
         mHudFloatNaviInfoBinding = null
+        mWindowContainer = null
+        castingDisplayId = null
+    }
+
+    /**
+     * 转向主箭头 RGB 闪烁：剩余距离进入 150m 内时开始，离开后停止。
+     * 通过色相循环 + 明暗呼吸实现，不改图片本身颜色。
+     */
+    private fun updateTurnFlash(active: Boolean) {
+        if (!active) {
+            stopTurnFlash()
+            return
+        }
+        if (mTurnFlashAnimator?.isRunning == true) return
+        val binding = mHudFloatNaviInfoBinding ?: return
+
+        val animator = android.animation.ValueAnimator.ofFloat(0f, 1f)
+        animator.duration = 700
+        animator.repeatCount = android.animation.ValueAnimator.INFINITE
+        animator.repeatMode = android.animation.ValueAnimator.RESTART
+        animator.addUpdateListener { a ->
+            val f = a.animatedValue as Float
+            val target = mHudFloatNaviInfoBinding ?: return@addUpdateListener
+            // 色相 0→360 循环（红→绿→蓝），配合明暗呼吸
+            val color = android.graphics.Color.HSVToColor(floatArrayOf(f * 360f, 1f, 1f))
+            target.ivIcon.colorFilter =
+                android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_ATOP)
+            val tri = 1f - kotlin.math.abs(2f * f - 1f)
+            target.ivIcon.alpha = 0.45f + 0.55f * tri
+        }
+        animator.start()
+        mTurnFlashAnimator = animator
+        Timber.i("转向主箭头 RGB 闪烁：开始")
+    }
+
+    private fun stopTurnFlash() {
+        val animator = mTurnFlashAnimator
+        if (animator == null) return
+        runCatching {
+            animator.cancel()
+        }
+        mTurnFlashAnimator = null
+        runCatching {
+            mHudFloatNaviInfoBinding?.ivIcon?.let {
+                it.clearColorFilter()
+                it.alpha = 1f
+            }
+        }
+        Timber.i("转向主箭头 RGB 闪烁：停止")
     }
 
     fun registerEvent() {
@@ -268,6 +354,10 @@ object AmapFloatManager {
                         }
                     })
                     tvRoadName.setText(info.nextRoadName)
+                    // 剩余距离进入 150m 内：主转向箭头 RGB 闪烁提示
+                    runCatching {
+                        updateTurnFlash(segRemainDis in 1..150)
+                    }.onFailure { Timber.w(it, "转向箭头闪烁更新失败") }
                     val routeRemainDis = info.routeRemainDis
                     val routeRemainTime = info.routeRemainTime
                     if (routeRemainDis > -1 && routeRemainTime > -1) {
@@ -297,6 +387,7 @@ object AmapFloatManager {
             
         LiveEventBus.get(AmapNaviGuideEndEvent.KEY, AmapNaviGuideEndEvent::class.java)
             .observeForever { event ->
+                stopTurnFlash()
                 mHudFloatNaviInfoBinding?.apply {
                     ivIcon.setImageResource(R.color.transparent)
                     tvIconType.visibility = View.GONE
@@ -323,6 +414,7 @@ object AmapFloatManager {
         registerAMapReceiver()
 
         val displayId = resolveDisplayId(context)
+        castingDisplayId = displayId
         Timber.i("AmapFloatManager.showFloat 目标屏幕 displayId=$displayId")
 
         mHudFloatNaviInfoBinding = FloatHudNaviInfoBinding.inflate(LayoutInflater.from(context))
@@ -355,13 +447,31 @@ object AmapFloatManager {
             lp.height = iconSize
             mHudFloatNaviInfoBinding?.rvDriverWay?.layoutParams = lp
         }
-        naviInfoLayoutParams.height = BASE_HEIGHT_WITHOUT_LANES + iconSize
 
         val naviInfoView = mHudFloatNaviInfoBinding!!.root
 
+        // 外层容器：窗口尺寸 = 原始尺寸 × 缩放系数；内层按原始尺寸布局后再整体缩放，
+        // 这样"整个 HUD 区域"放大是真实生效的（直接对窗口根 view 缩放会被窗口自身裁掉）。
+        val container = android.widget.FrameLayout(context)
+        val rawW = HudLayoutConfig.WINDOW_WIDTH.toInt()
+        val rawH = HudLayoutConfig.windowHeight(context).toInt().coerceAtLeast(1)
+        naviInfoLayoutParams.height = rawH
+        // 元素挪出自身父容器时要能画出来（否则拖到别的位置会被父布局裁掉）
+        mHudFloatNaviInfoBinding?.apply {
+            layoutRoot.clipChildren = false
+            layoutRoot.clipToPadding = false
+            layoutNaviBlock.clipChildren = false
+            layoutNaviBlock.clipToPadding = false
+            rvDriverWay.clipToPadding = false
+            rvDriverWay.clipChildren = false
+        }
+        naviInfoView.layoutParams = android.widget.FrameLayout.LayoutParams(rawW, rawH)
+        container.addView(naviInfoView)
+        mWindowContainer = container
+
         runCatching {
-            elevation?.let { naviInfoView.elevation = it }
-            naviInfoView.translationZ = translationZ
+            elevation?.let { container.elevation = it }
+            container.translationZ = translationZ
         }
         naviInfoLayoutParams.gravity = Gravity.RIGHT or Gravity.BOTTOM
 
@@ -369,8 +479,12 @@ object AmapFloatManager {
         val rootOffset = HudLayoutConfig.getOffset(context, HudLayoutConfig.KEY_ROOT)
         naviInfoLayoutParams.x = rootOffset.x
         naviInfoLayoutParams.y = rootOffset.y
-        // 整窗缩放系数
+        // 整窗缩放系数（窗口宽高 + 以左上角为锚点缩放，见 applyLayoutOffsets）
         val rootScale = HudLayoutConfig.getScale(context, HudLayoutConfig.KEY_ROOT)
+        naviInfoLayoutParams.width = (HudLayoutConfig.WINDOW_WIDTH * rootScale).toInt().coerceAtLeast(1)
+        naviInfoLayoutParams.height = (rawH * rootScale).toInt().coerceAtLeast(1)
+        naviInfoView.pivotX = 0f
+        naviInfoView.pivotY = 0f
         naviInfoView.scaleX = rootScale
         naviInfoView.scaleY = rootScale
 
@@ -380,7 +494,7 @@ object AmapFloatManager {
                 Timber.e("AmapFloatManager.showFloat 拿不到 WindowManager，displayId=$displayId")
                 false
             } else {
-                wm.addView(naviInfoView, naviInfoLayoutParams)
+                wm.addView(container, naviInfoLayoutParams)
                 mShowing = true
                 // 添加成功后立刻套用窗内元素位置
                 applyLayoutOffsets()
@@ -391,6 +505,7 @@ object AmapFloatManager {
             // 目标屏已被移除 / 系统不允许在该屏加窗 / 权限被回收
             mShowing = false
             mHudFloatNaviInfoBinding = null
+            mWindowContainer = null
             Timber.e(t, "AmapFloatManager.showFloat 失败 displayId=$displayId")
             false
         }

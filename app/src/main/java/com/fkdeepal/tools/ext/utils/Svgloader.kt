@@ -1,11 +1,13 @@
 package com.fkdeepal.tools.ext.utils
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Picture
 import android.graphics.drawable.PictureDrawable
 import com.caverock.androidsvg.SVG
 import timber.log.Timber
 import java.io.InputStream
+import kotlin.math.abs
 
 object SvgLoader {
     private const val TAG = "SvgLoader"
@@ -57,8 +59,14 @@ object SvgLoader {
                 Timber.tag(TAG).w("SVG 渲染尺寸异常: ${picture.width}x${picture.height}")
                 return null
             }
-            
-            val drawable = PictureDrawable(picture)
+
+            // 把图形内容在 40x55 画布里统一居中：
+            // 有些图标的路径整体画在左半边或超出右边（如 ic_land_43/44/48、45/46），
+            // 直接渲染会出现"某个箭头与邻居间距特别大"或直接被裁掉。
+            val iconNumber = resourceName.removePrefix("ic_land_")
+            val centered = centerContent(picture, iconNumber)
+
+            val drawable = PictureDrawable(centered)
             
             // 加入缓存
             cache[resourceName] = drawable
@@ -78,6 +86,40 @@ object SvgLoader {
         }
     }
     
+    /**
+     * 将图标内容在画布内水平/垂直居中。
+     *
+     * 依据 [LandIconBounds] 里预先算好的真实图形边界（viewBox 单位），
+     * 把内容中心平移到画布中心。这样每个箭头的"视觉中心"都落在同一点，
+     * 相邻箭头间距才会一致（不会出现第一个与第二个之间特别宽）。
+     */
+    private fun centerContent(picture: Picture, iconNumber: String): Picture {
+        val bounds = LandIconBounds.get(iconNumber) ?: return picture
+        val boxW = picture.width.toFloat()
+        val boxH = picture.height.toFloat()
+        if (boxW <= 0f || boxH <= 0f) return picture
+
+        val contentCX = (bounds[0] + bounds[2]) / 2f
+        val contentCY = (bounds[1] + bounds[3]) / 2f
+        val dx = boxW / 2f - contentCX
+        val dy = boxH / 2f - contentCY
+
+        if (abs(dx) < 0.5f && abs(dy) < 0.5f) return picture
+
+        return try {
+            val centered = Picture()
+            val canvas: Canvas = centered.beginRecording(picture.width, picture.height)
+            canvas.translate(dx, dy)
+            canvas.drawPicture(picture)
+            centered.endRecording()
+            Timber.tag(TAG).d("图标 $iconNumber 内容居中 dx=$dx dy=$dy")
+            centered
+        } catch (t: Throwable) {
+            Timber.tag(TAG).w(t, "图标 $iconNumber 居中失败，使用原图")
+            picture
+        }
+    }
+
     /**
      * 替换 SVG 中的颜色引用
      */

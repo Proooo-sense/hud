@@ -24,6 +24,8 @@ class HudLayoutEditorActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var elementControls: LinearLayout
 
+    /** 元素 key → 显示开关 */
+    private val visibleChecks = mutableMapOf<String, CheckBox>()
     /** 元素 key → 缩放滑块 */
     private val scaleSeekBars = mutableMapOf<String, SeekBar>()
     /** 元素 key → 缩放数值文字 */
@@ -46,12 +48,15 @@ class HudLayoutEditorActivity : AppCompatActivity() {
         tvInfo = findViewById(R.id.tvInfo)
         elementControls = findViewById(R.id.elementControls)
 
-        // 按所选屏幕 ID 的真实分辨率构建画布；拿不到再退回保存的区域尺寸
+        // 目标屏：优先设置里选的 ID；没选则用当前正在投屏的那块；都没有就提示先选屏（不臆造分辨率）
         val screenSize = HudLayoutConfig.resolveScreenSize(this)
-        val areaW = screenSize?.first ?: HudLayoutConfig.getAreaWidth(this)
-        val areaH = screenSize?.second ?: HudLayoutConfig.getAreaHeight(this)
-        HudLayoutConfig.setAreaSize(this, areaW, areaH)
-        canvas.setArea(areaW, areaH)
+        val hasTarget = screenSize != null
+        val areaW = screenSize?.first ?: 1280
+        val areaH = screenSize?.second ?: 720
+        if (hasTarget) {
+            HudLayoutConfig.setAreaSize(this, areaW, areaH)
+        }
+        canvas.setArea(areaW, areaH, hasTarget)
 
         buildElementControls()
 
@@ -88,7 +93,8 @@ class HudLayoutEditorActivity : AppCompatActivity() {
 
         showInfo()
         Timber.tag(TAG).i(
-            "投屏区域编辑器打开，屏幕 ${HudLayoutConfig.getAreaWidth(this)}x${HudLayoutConfig.getAreaHeight(this)}"
+            "投屏区域编辑器打开，目标屏 " +
+                (screenSize?.let { "${it.first}x${it.second}" } ?: "未选择")
         )
     }
 
@@ -109,6 +115,9 @@ class HudLayoutEditorActivity : AppCompatActivity() {
             topRow.gravity = android.view.Gravity.CENTER_VERTICAL
 
             val checkBox = CheckBox(this)
+            // 深色主题下默认 tint 是深蓝，勾上的状态几乎看不见，这里改成高亮色
+            checkBox.buttonTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.accent))
+            checkBox.isChecked = HudLayoutConfig.isVisible(this, key)
             checkBox.setOnCheckedChangeListener { _, checked ->
                 HudLayoutConfig.setVisible(this, key, checked)
                 HudLayoutConfig.applyToHud()
@@ -177,27 +186,19 @@ class HudLayoutEditorActivity : AppCompatActivity() {
 
             scaleSeekBars[key] = seekBar
             scaleValueTexts[key] = value
+            visibleChecks[key] = checkBox
         }
         refreshControlStates()
     }
 
     private fun refreshControlStates() {
-        HudLayoutConfig.ALL_KEYS.forEachIndexed { i, key ->
+        HudLayoutConfig.ALL_KEYS.forEach { key ->
             val scale = HudLayoutConfig.getScale(this, key)
             scaleSeekBars[key]?.progress = scaleToProgress(scale)
             scaleValueTexts[key]?.text = "${(scale * 100).toInt()}%"
 
-            // 开关状态：CheckBox 是每个 row 的第一个子 View
-            val row = elementControls.getChildAt(i) as? LinearLayout ?: return@forEachIndexed
-            val cb = row.getChildAt(0) as? CheckBox ?: return@forEachIndexed
-            cb.setOnCheckedChangeListener(null)
+            val cb = visibleChecks[key] ?: return@forEach
             cb.isChecked = HudLayoutConfig.isVisible(this, key)
-            cb.setOnCheckedChangeListener { _, checked ->
-                HudLayoutConfig.setVisible(this, key, checked)
-                HudLayoutConfig.applyToHud()
-                canvas.refresh()
-                showInfo()
-            }
         }
     }
 
@@ -213,7 +214,8 @@ class HudLayoutEditorActivity : AppCompatActivity() {
 
     private fun nudge(dx: Int, dy: Int) {
         val o = HudLayoutConfig.getOffset(this, canvas.selectedKey)
-        HudLayoutConfig.setOffset(this, canvas.selectedKey, o.x + dx, o.y + dy)
+        val (nx, ny) = canvas.clampOffset(canvas.selectedKey, o.x + dx, o.y + dy)
+        HudLayoutConfig.setOffset(this, canvas.selectedKey, nx, ny)
         HudLayoutConfig.applyToHud()
         canvas.refresh()
         showInfo()
@@ -224,10 +226,15 @@ class HudLayoutEditorActivity : AppCompatActivity() {
     }
 
     private fun showInfo() {
-        val areaW = HudLayoutConfig.getAreaWidth(this)
-        val areaH = HudLayoutConfig.getAreaHeight(this)
+        val screenSize = HudLayoutConfig.resolveScreenSize(this)
         val sb = StringBuilder()
-        sb.append("屏幕区域: ${areaW} x $areaH\n")
+        if (screenSize == null) {
+            sb.append("未选择投屏屏幕ID\n")
+            sb.append("请先到 设置 → 投屏屏幕ID 选一块屏，\n或先启动一次投屏再回来。\n\n")
+            tvInfo.text = sb.toString()
+            return
+        }
+        sb.append("屏幕: ${screenSize.first} x ${screenSize.second}\n")
         sb.append("当前选中: ${HudLayoutConfig.label(canvas.selectedKey)}\n\n")
         HudLayoutConfig.ALL_KEYS.forEach { key ->
             val o = HudLayoutConfig.getOffset(this, key)

@@ -1,0 +1,103 @@
+package com.fkdeepal.tools.ext.utils
+
+/**
+ * 车道图标在 40x55 画布里的真实内容边界（viewBox 单位）。
+ * 由 SVG 路径坐标换算得到，用来把图形在图标槽位里水平居中，
+ * 避免不同图标左右留白不一致导致的"某个箭头间距特别大"。
+ */
+object LandIconBounds {
+
+    const val VIEWBOX_WIDTH = 40f
+    const val VIEWBOX_HEIGHT = 55f
+
+    /** icon 编号 -> [left, top, right, bottom]，单位与 viewBox 一致 */
+    private val LAND_ICON_BOUNDS: Map<String, FloatArray> = mapOf(
+        "89" to floatArrayOf(8f, 8f, 32f, 46f),
+        "0" to floatArrayOf(26.39f, 27.86f, 34.50f, 43.53f),
+        "1" to floatArrayOf(22.76f, 28.03f, 32.65f, 43.50f),
+        "10" to floatArrayOf(21.17f, 28.01f, 34.62f, 43.42f),
+        "11" to floatArrayOf(23.11f, 28.03f, 32.46f, 43.22f),
+        "12" to floatArrayOf(22.73f, 28.31f, 32.84f, 43.27f),
+        "13" to floatArrayOf(21.92f, 28.41f, 33.57f, 42.77f),
+        "14" to floatArrayOf(21.37f, 27.96f, 34.58f, 43.09f),
+        "15" to floatArrayOf(23.70f, 28.25f, 31.85f, 43.36f),
+        "16" to floatArrayOf(22.82f, 28.05f, 32.56f, 43.50f),
+        "17" to floatArrayOf(20.79f, 28.08f, 34.65f, 43.50f),
+        "18" to floatArrayOf(22.81f, 28.00f, 32.63f, 43.51f),
+        "19" to floatArrayOf(20.85f, 28.06f, 34.67f, 43.52f),
+        "2" to floatArrayOf(21.13f, 28.39f, 34.80f, 42.96f),
+        "20" to floatArrayOf(22.20f, 28.10f, 33.16f, 43.52f),
+        "21" to floatArrayOf(21.28f, 27.96f, 34.49f, 43.25f),
+        "22" to floatArrayOf(21.15f, 28.41f, 34.58f, 43.08f),
+        "23" to floatArrayOf(22.24f, 28.66f, 33.27f, 43.01f),
+        "24" to floatArrayOf(21.38f, 28.39f, 34.34f, 42.78f),
+        "25" to floatArrayOf(21.17f, 28.01f, 34.62f, 43.42f),
+        "26" to floatArrayOf(23.11f, 28.03f, 32.46f, 43.22f),
+        "27" to floatArrayOf(22.73f, 28.31f, 32.84f, 43.27f),
+        "28" to floatArrayOf(21.92f, 28.13f, 33.65f, 43.09f),
+        "29" to floatArrayOf(21.37f, 27.96f, 34.58f, 43.09f),
+        "3" to floatArrayOf(22.80f, 27.81f, 32.64f, 43.50f),
+        "30" to floatArrayOf(21.94f, 27.86f, 34.50f, 43.53f),
+        "31" to floatArrayOf(20.94f, 27.76f, 33.45f, 43.43f),
+        "32" to floatArrayOf(25.34f, 27.76f, 37.92f, 43.43f),
+        "33" to floatArrayOf(25.34f, 27.76f, 37.92f, 43.43f),
+        "34" to floatArrayOf(17.01f, 28.04f, 39.58f, 43.40f),
+        "35" to floatArrayOf(17.01f, 28.04f, 39.58f, 43.40f),
+        "36" to floatArrayOf(19.41f, 27.86f, 42.39f, 43.53f),
+        "37" to floatArrayOf(19.41f, 27.86f, 42.39f, 43.53f),
+        "38" to floatArrayOf(19.41f, 27.86f, 42.39f, 43.53f),
+        "39" to floatArrayOf(17.35f, 27.86f, 30.34f, 43.53f),
+        "4" to floatArrayOf(21.01f, 28.24f, 34.84f, 43.07f),
+        "40" to floatArrayOf(17.35f, 27.86f, 30.34f, 43.53f),
+        "41" to floatArrayOf(22.23f, 27.86f, 47.36f, 43.53f),
+        "42" to floatArrayOf(22.23f, 27.86f, 47.36f, 43.53f),
+        "43" to floatArrayOf(7.91f, 28.12f, 17.80f, 43.65f),
+        "44" to floatArrayOf(7.91f, 28.12f, 17.80f, 43.65f),
+        "45" to floatArrayOf(37.70f, 28.12f, 50.80f, 43.65f),
+        "46" to floatArrayOf(37.70f, 28.12f, 50.80f, 43.65f),
+        "47" to floatArrayOf(4.99f, 28.12f, 17.80f, 50.82f),
+        "48" to floatArrayOf(7.91f, 28.12f, 17.80f, 43.65f),
+        "49" to floatArrayOf(22.23f, 28.21f, 33.49f, 43.07f),
+        "5" to floatArrayOf(22.20f, 28.10f, 33.16f, 43.52f),
+        "50" to floatArrayOf(21.32f, 28.38f, 34.37f, 43.16f),
+        "51" to floatArrayOf(21.30f, 27.91f, 34.19f, 43.04f),
+        "52" to floatArrayOf(21.37f, 28.13f, 34.32f, 42.79f),
+        "53" to floatArrayOf(21.37f, 28.13f, 34.32f, 42.79f),
+        "54" to floatArrayOf(20.95f, 28.13f, 34.85f, 43.14f),
+        "55" to floatArrayOf(21.49f, 27.50f, 34.37f, 43.50f),
+        "56" to floatArrayOf(22.23f, 28.21f, 33.49f, 43.07f),
+        "57" to floatArrayOf(21.32f, 28.38f, 34.37f, 43.16f),
+        "58" to floatArrayOf(21.30f, 27.91f, 34.19f, 43.04f),
+        "59" to floatArrayOf(21.37f, 28.13f, 34.32f, 42.79f),
+        "6" to floatArrayOf(21.28f, 27.96f, 34.49f, 43.25f),
+        "60" to floatArrayOf(21.36f, 28.33f, 34.39f, 43.08f),
+        "61" to floatArrayOf(20.95f, 28.13f, 34.85f, 43.14f),
+        "62" to floatArrayOf(21.49f, 27.50f, 34.37f, 43.50f),
+        "63" to floatArrayOf(23.49f, 28.15f, 31.86f, 43.50f),
+        "64" to floatArrayOf(22.76f, 28.03f, 32.65f, 43.50f),
+        "65" to floatArrayOf(22.80f, 27.81f, 32.64f, 43.50f),
+        "66" to floatArrayOf(22.20f, 28.10f, 33.16f, 43.52f),
+        "67" to floatArrayOf(22.24f, 28.66f, 33.27f, 43.01f),
+        "68" to floatArrayOf(21.92f, 28.13f, 33.65f, 43.09f),
+        "69" to floatArrayOf(20.95f, 28.13f, 34.85f, 43.14f),
+        "7" to floatArrayOf(21.15f, 28.41f, 34.58f, 43.08f),
+        "70" to floatArrayOf(21.49f, 27.50f, 34.37f, 43.50f),
+        "71" to floatArrayOf(7.23f, 27.70f, 21.10f, 45.28f),
+        "72" to floatArrayOf(6.76f, 27.70f, 21.10f, 45.28f),
+        "73" to floatArrayOf(6.76f, 27.90f, 21.10f, 45.28f),
+        "74" to floatArrayOf(15.66f, 28.31f, 31.65f, 46.22f),
+        "75" to floatArrayOf(15.66f, 28.37f, 31.65f, 46.22f),
+        "76" to floatArrayOf(15.99f, 27.63f, 39.58f, 43.40f),
+        "77" to floatArrayOf(15.99f, 27.63f, 39.58f, 43.40f),
+        "78" to floatArrayOf(15.99f, 27.63f, 39.58f, 43.40f),
+        "79" to floatArrayOf(7.04f, 27.90f, 44.15f, 45.38f),
+        "8" to floatArrayOf(22.36f, 28.38f, 33.15f, 43.04f),
+        "80" to floatArrayOf(7.23f, 27.70f, 44.15f, 45.28f),
+        "81" to floatArrayOf(7.04f, 27.90f, 44.15f, 45.28f),
+        "82" to floatArrayOf(21.73f, 28.37f, 37.63f, 46.22f),
+        "83" to floatArrayOf(21.73f, 28.37f, 37.65f, 46.22f),
+        "9" to floatArrayOf(21.38f, 28.39f, 34.34f, 42.78f)
+    )
+
+    fun get(iconNumber: String): FloatArray? = LAND_ICON_BOUNDS[iconNumber]
+}

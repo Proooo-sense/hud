@@ -87,7 +87,7 @@ class HomeActivity : AppCompatActivity() {
             HudLayoutConfig.setAreaSize(this, screenSize.first, screenSize.second)
             "${screenSize.first}x${screenSize.second}"
         } else {
-            "${HudLayoutConfig.getAreaWidth(this)}x${HudLayoutConfig.getAreaHeight(this)}"
+            "未选择屏幕"
         }
         tvLayoutEditorValue.text = "$area · 拖动调整"
 
