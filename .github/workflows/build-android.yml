@@ -2,7 +2,6 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
   pull_request:
   workflow_dispatch:
 
@@ -20,68 +19,91 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      # 关键修复：
-      # 仓库里的 gradle-wrapper.properties 指向腾讯云镜像（国内下载快），
-      # 但 GitHub 的 runner 在美国，访问腾讯镜像会直接超时，
-      # 导致构建在 7 秒内就失败，报错指向 mirrors.cloud.tencent.com。
-      # 这里仅在 CI 里临时切回 Gradle 官方源，并加大网络超时。
-      # 注意：sed 的替换串是单引号包裹，写成 https\\: 会被 sed 当成 `https\:`，
-      # 而 Gradle wrapper 要求 properties 里转义成 `https\\:`，两者正好一致。
-      - name: Point wrapper at official Gradle for CI
+      # 仓库里的 wrapper 指向腾讯云镜像（国内快），但 GitHub runner 在美国访问它会超时。
+      # 这里只在 CI 里切回官方源，并放宽网络超时。
+      - name: Point wrapper at official Gradle
+        shell: bash
         run: |
-          echo "=== 原始配置 ==="
+          set -eu
+          echo "=== before ==="
           cat gradle/wrapper/gradle-wrapper.properties
-          sed -i -E '/^[^#]*distributionUrl=/s#.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-bin.zip#' gradle/wrapper/gradle-wrapper.properties
-          sed -i -E '/^networkTimeout=/s#.*#networkTimeout=120000#' gradle/wrapper/gradle-wrapper.properties
-          echo "=== 修改后配置 ==="
+          # 只改未被注释的 distributionUrl 行
+          sed -i -E '/^[[:space:]]*#/! { /^[[:space:]]*distributionUrl=/ s#^[^=]*=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.13-bin.zip# }' gradle/wrapper/gradle-wrapper.properties
+          sed -i -E '/^[[:space:]]*networkTimeout=/ s#^[^=]*=.*#networkTimeout=120000#' gradle/wrapper/gradle-wrapper.properties
+          echo "=== after ==="
           cat gradle/wrapper/gradle-wrapper.properties
-          if grep -q '^[^#]*distributionUrl=.*services.gradle.org' gradle/wrapper/gradle-wrapper.properties; then
-            echo "OK: 已切换到官方源"
-          else
-            echo "ERROR: 切换失败"
-            exit 1
-          fi
+          grep -Eq '^[[:space:]]*distributionUrl=.*services\.gradle\.org' gradle/wrapper/gradle-wrapper.properties \
+            || { echo "::error::distributionUrl 未切换到官方源"; exit 1; }
 
-      - name: Ensure gradle wrapper jar exists
+      - name: Ensure gradle wrapper jar
+        shell: bash
         run: |
-          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            echo "wrapper jar 缺失，下载官方版本..."
-            mkdir -p gradle/wrapper
+          set -eu
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "wrapper jar 缺失，下载官方版本"
             curl -fsSL --retry 3 -o gradle/wrapper/gradle-wrapper.jar \
               https://raw.githubusercontent.com/gradle/gradle/v8.13.0/gradle/wrapper/gradle-wrapper.jar
           fi
+          chmod +x gradlew
           ls -l gradle/wrapper/
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK platform + build-tools
+      # 不用 android-actions/setup-android（该 action 会因 Node 版本问题在 14 秒内直接失败），手工装 SDK
+      - name: Install Android SDK (manual)
+        shell: bash
         run: |
+          set -eu
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          echo "== 下载 cmdline-tools =="
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o /tmp/cmdline-tools.zip \
+            https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
+          mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+          } >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --version
+
+      - name: Accept licenses and install platform
+        shell: bash
+        run: |
+          set -u
+          sdkmanager --version
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "=== platforms ==="
+          ls "$ANDROID_HOME/platforms" || true
+          echo "=== build-tools ==="
+          ls "$ANDROID_HOME/build-tools" || true
 
       - name: Show environment
+        shell: bash
         run: |
           java -version
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          ls "$ANDROID_HOME/platforms" || true
-          ls "$ANDROID_HOME/build-tools" || true
+          which sdkmanager || true
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Locate APK
+        if: always()
+        shell: bash
         run: |
-          echo "=== 所有 APK ==="
+          echo "=== APK 列表 ==="
           find . -name "*.apk" -type f -not -path "*/intermediates/*" || true
           echo "=== 输出目录 ==="
           ls -lR app/build/outputs/apk 2>/dev/null || true
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: DeepalHud-debug-apk
@@ -91,7 +113,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload build reports on failure
+      - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
